@@ -6,3 +6,11 @@ staticfiles/
 data/
 artifacts_19k_backup/
 artifacts_extratrees_90k/
+crop_yield.csv
+mysql_backup.json
+sqlite_backup.json
+
+crop_yield.csv
+mysql_backup.json
+sqlite_backup.json
+export_sqlite.py
