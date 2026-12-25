@@ -1,0 +1,61 @@
+{% extends "predictor/base.html" %}
+{% load static %}
+{% block title %}Sign In | AgroPredict{% endblock %}
+
+{% block content %}
+<section class="auth-wrapper">
+    <div class="container" style="display: flex; justify-content: center;">
+        <div class="auth-shell reveal">
+            <div class="auth-aside-photo">
+                <img src="{% static 'predictor/images/hero-farm.png' %}" alt="Agriculture fields" class="hero-bg-media" onerror="this.style.display='none'">
+                <div class="hero-scrim"></div>
+                <div>
+                    <span class="eyebrow">Welcome Back</span>
+                    <h2>Precision Agritech at Your Fingertips</h2>
+                    <p>Access your saved crop yield ledger, interactive Chart.js analytics, and scenario comparison tools.</p>
+                    <ul class="auth-list">
+                        <li>Private forecast history backed by MySQL</li>
+                        <li>One-click scenario duplication &amp; diagnostics</li>
+                        <li>Dark mode, CSV/JSON export &amp; print reports</li>
+                    </ul>
+                </div>
+                <div class="form-help" style="color: #b7c8be;">AgroPredict &middot; ML Crop Yield Platform</div>
+            </div>
+
+            <div class="auth-body">
+                <h1>Sign In</h1>
+                <p class="auth-subtitle">Enter your account credentials to continue.</p>
+
+                {% if form.non_field_errors %}
+                <div class="alert alert-error" style="margin-bottom: 18px;">
+                    <span>{{ form.non_field_errors|join:" " }}</span>
+                </div>
+                {% endif %}
+
+                <form method="post">
+                    {% csrf_token %}
+                    {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+
+                    <div class="form-group">
+                        <label for="{{ form.username.id_for_label }}">Username</label>
+                        {{ form.username }}
+                        {% for err in form.username.errors %}<span class="field-error">{{ err }}</span>{% endfor %}
+                    </div>
+
+                    <div class="form-group">
+                        <label for="{{ form.password.id_for_label }}">Password</label>
+                        {{ form.password }}
+                        {% for err in form.password.errors %}<span class="field-error">{{ err }}</span>{% endfor %}
+                    </div>
+
+                    <button type="submit" class="btn btn-primary btn-block" style="margin-top: 8px;">Sign In to Workspace</button>
+                </form>
+
+                <p class="form-footer-note">
+                    New to AgroPredict? <a href="{% url 'register' %}"><strong>Create an account</strong></a>
+                </p>
+            </div>
+        </div>
+    </div>
+</section>
+{% endblock %}

@@ -1,0 +1,92 @@
+{% extends "predictor/base.html" %}
+{% block title %}My Profile | AgroPredict{% endblock %}
+
+{% block content %}
+<section class="page-header-mesh">
+    <div class="mesh-grid-bg"></div>
+    <div class="container page-header-inner">
+        <div style="display: flex; align-items: center; gap: 18px; flex-wrap: wrap;">
+            <div style="width: 60px; height: 60px; border-radius: 16px; border: 1.5px solid rgba(224, 196, 130, 0.65); background: linear-gradient(145deg, rgba(61, 168, 115, 0.28), rgba(176, 136, 59, 0.18)); display: grid; place-items: center; font-family: var(--font-serif); font-size: 1.7rem; font-weight: 700; color: var(--brass-light); flex-shrink: 0;">
+                {{ user.first_name|default:user.username|slice:":1"|upper }}
+            </div>
+            <div>
+                <span class="eyebrow" style="margin-bottom: 4px;">Account Settings</span>
+                <h1>{{ user.get_full_name|default:user.username }}</h1>
+                <p>{{ user.email|default:"No email set" }}{% if user.last_login %} &middot; Last sign-in {{ user.last_login|date:"d M Y, H:i" }}{% endif %}</p>
+            </div>
+        </div>
+        <span class="hero-badge"><span class="pulse-dot"></span> Database: {{ db_engine }}</span>
+    </div>
+</section>
+
+<section class="section" style="padding-top: 30px;">
+    <div class="container">
+        <div class="stats-row reveal">
+            <div class="stat-tile spotlight">
+                <div class="result-label">Username</div>
+                <div class="stat-tile-value" style="font-size: 1.38rem;">{{ user.username }}</div>
+            </div>
+            <div class="stat-tile spotlight">
+                <div class="result-label">Saved Forecasts</div>
+                <div class="stat-tile-value" data-countup="{{ total_count }}" data-decimals="0">{{ total_count }}</div>
+            </div>
+            <div class="stat-tile spotlight">
+                <div class="result-label">Favorites</div>
+                <div class="stat-tile-value" data-countup="{{ favorites_count }}" data-decimals="0">{{ favorites_count }}</div>
+            </div>
+            <div class="stat-tile spotlight">
+                <div class="result-label">Member Since</div>
+                <div class="stat-tile-value" style="font-size: 1.3rem;">{{ user.date_joined|date:"d M Y" }}</div>
+            </div>
+        </div>
+
+        <div class="two-col reveal">
+            <div class="card card-forest spotlight">
+                <h2 style="font-size: 1.38rem; margin-bottom: 18px;">Profile Information</h2>
+                <form method="post">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="update_profile">
+                    {% for field in profile_form %}
+                    <div class="form-group">
+                        <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                        {{ field }}
+                        {% for err in field.errors %}<span class="field-error">{{ err }}</span>{% endfor %}
+                    </div>
+                    {% endfor %}
+                    <button type="submit" class="btn btn-primary" style="margin-top: 8px;">Save Profile</button>
+                </form>
+            </div>
+
+            <div class="card card-accent spotlight">
+                <h2 style="font-size: 1.38rem; margin-bottom: 18px;">Change Password</h2>
+                <form method="post">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="change_password">
+                    {% for field in password_form %}
+                    <div class="form-group">
+                        <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                        {{ field }}
+                        {% for err in field.errors %}<span class="field-error">{{ err }}</span>{% endfor %}
+                    </div>
+                    {% endfor %}
+                    <button type="submit" class="btn btn-gold" style="margin-top: 8px;">Update Password</button>
+                </form>
+            </div>
+        </div>
+
+        <div class="card card-forest spotlight stack-sm no-print reveal">
+            <div class="card-title-row" style="margin-bottom: 0;">
+                <div>
+                    <h3 style="font-size: 1.18rem;">Workspace Data &amp; API</h3>
+                    <p style="font-size: 0.87rem; margin-top: 2px;">Export your saved forecasts or inspect live aggregate telemetry JSON.</p>
+                </div>
+                <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                    <a href="{% url 'export_history_csv' %}" class="btn btn-outline btn-sm">Export CSV</a>
+                    <a href="{% url 'export_history_json' %}" class="btn btn-outline btn-sm">Export JSON</a>
+                    <a href="{% url 'api_stats' %}" class="btn btn-primary btn-sm" target="_blank" rel="noopener">View Stats API</a>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+{% endblock %}

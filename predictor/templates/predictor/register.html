@@ -1,0 +1,93 @@
+{% extends "predictor/base.html" %}
+{% block title %}Create Account | AgroPredict{% endblock %}
+
+{% block content %}
+<section class="auth-wrapper">
+    <div class="container" style="display: flex; justify-content: center;">
+        <div class="auth-shell reveal">
+            <div class="auth-aside-ui">
+                <div class="mesh-grid-bg"></div>
+                <div>
+                    <span class="eyebrow">Get Started</span>
+                    <h2>Build Smarter Harvest Decisions</h2>
+                    <p>Create your workspace to forecast yields, track scenarios, and export analytical reports anytime.</p>
+
+                    <div class="auth-feature-stack">
+                        <div class="auth-feature-tile">
+                            <div class="auth-feature-icon">01</div>
+                            <div><strong>Instant Demo Presets</strong><span>Test Rice, Wheat, and Sugarcane forecasts in one click.</span></div>
+                        </div>
+                        <div class="auth-feature-tile">
+                            <div class="auth-feature-icon">02</div>
+                            <div><strong>Scenario Duplication</strong><span>Clone any past run and tweak rainfall or fertilizer values.</span></div>
+                        </div>
+                        <div class="auth-feature-tile">
+                            <div class="auth-feature-icon">03</div>
+                            <div><strong>Export-Ready Reports</strong><span>Download filtered CSV &amp; JSON files or print summary sheets.</span></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="form-help" style="color: #b7c8be;">Secure Django Authentication &middot; MySQL</div>
+            </div>
+
+            <div class="auth-body">
+                <h1>Create Account</h1>
+                <p class="auth-subtitle">Fill in your details to launch your dashboard.</p>
+
+                {% if form.non_field_errors %}
+                <div class="alert alert-error" style="margin-bottom: 18px;">
+                    <span>{{ form.non_field_errors|join:" " }}</span>
+                </div>
+                {% endif %}
+
+                <form method="post">
+                    {% csrf_token %}
+                    <div class="form-grid" style="margin-bottom: 15px;">
+                        <div class="form-group">
+                            <label for="{{ form.first_name.id_for_label }}">First Name</label>
+                            {{ form.first_name }}
+                            {% for err in form.first_name.errors %}<span class="field-error">{{ err }}</span>{% endfor %}
+                        </div>
+                        <div class="form-group">
+                            <label for="{{ form.last_name.id_for_label }}">Last Name</label>
+                            {{ form.last_name }}
+                            {% for err in form.last_name.errors %}<span class="field-error">{{ err }}</span>{% endfor %}
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="{{ form.username.id_for_label }}">Username</label>
+                        {{ form.username }}
+                        {% for err in form.username.errors %}<span class="field-error">{{ err }}</span>{% endfor %}
+                    </div>
+
+                    <div class="form-group">
+                        <label for="{{ form.email.id_for_label }}">Email Address</label>
+                        {{ form.email }}
+                        {% for err in form.email.errors %}<span class="field-error">{{ err }}</span>{% endfor %}
+                    </div>
+
+                    <div class="form-grid" style="margin-bottom: 18px;">
+                        <div class="form-group">
+                            <label for="{{ form.password1.id_for_label }}">Password</label>
+                            {{ form.password1 }}
+                            {% for err in form.password1.errors %}<span class="field-error">{{ err }}</span>{% endfor %}
+                        </div>
+                        <div class="form-group">
+                            <label for="{{ form.password2.id_for_label }}">Confirm Password</label>
+                            {{ form.password2 }}
+                            {% for err in form.password2.errors %}<span class="field-error">{{ err }}</span>{% endfor %}
+                        </div>
+                    </div>
+
+                    <button type="submit" class="btn btn-gold btn-block">Create My Account</button>
+                </form>
+
+                <p class="form-footer-note">
+                    Already registered? <a href="{% url 'login' %}"><strong>Sign in here</strong></a>
+                </p>
+            </div>
+        </div>
+    </div>
+</section>
+{% endblock %}

@@ -1,0 +1,371 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}AgroPredict | Crop Yield Intelligence{% endblock %}</title>
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='24' fill='%23153526'/%3E%3Ctext x='50' y='69' font-size='56' text-anchor='middle' fill='%23e0c482' font-family='Georgia,serif'%3EA%3C/text%3E%3C/svg%3E">
+    <script>
+        (function () {
+            if (localStorage.getItem("agropredict-theme") === "dark") {
+                document.documentElement.setAttribute("data-theme", "dark");
+            }
+        })();
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Playfair+Display:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{% static 'predictor/css/style.css' %}">
+</head>
+<body>
+    <header class="navbar">
+        <div class="container nav-inner">
+            <a href="{% url 'home' %}" class="brand">
+                <span class="brand-mark" aria-hidden="true">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/>
+                        <path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/>
+                    </svg>
+                </span>
+                <span class="brand-text">
+                    <span class="brand-title">AgroPredict</span>
+                    <span class="brand-subtitle">Crop Yield Intelligence</span>
+                </span>
+            </a>
+
+            <div class="nav-controls">
+                <button type="button" id="cmdTrigger" class="cmd-trigger" title="Quick Jump (Ctrl + K)" aria-label="Open command menu">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                    <span>Jump</span>
+                    <kbd>Ctrl K</kbd>
+                </button>
+                <button type="button" id="themeToggle" class="icon-btn" title="Toggle Dark/Light Theme" aria-label="Toggle theme">&#9790;</button>
+                <button type="button" id="navToggle" class="icon-btn nav-toggle" title="Open Menu" aria-label="Toggle navigation">&#9776;</button>
+            </div>
+
+            <nav class="nav-links" id="navLinks">
+                <a href="{% url 'home' %}" class="nav-link {% if request.resolver_match.url_name == 'home' %}active{% endif %}">Home</a>
+                {% if user.is_authenticated %}
+                    <a href="{% url 'dashboard' %}" class="nav-link {% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}">Dashboard</a>
+                    <a href="{% url 'predict' %}" class="nav-link {% if request.resolver_match.url_name == 'predict' %}active{% endif %}">Predict</a>
+                    <a href="{% url 'history' %}" class="nav-link {% if request.resolver_match.url_name == 'history' %}active{% endif %}">History</a>
+                    <a href="{% url 'compare' %}" class="nav-link {% if request.resolver_match.url_name == 'compare' %}active{% endif %}">Compare</a>
+                    <a href="{% url 'profile' %}" class="nav-user {% if request.resolver_match.url_name == 'profile' %}active{% endif %}">{{ user.first_name|default:user.username }}</a>
+                    <form method="post" action="{% url 'logout' %}" class="inline-form">
+                        {% csrf_token %}
+                        <button type="submit" class="btn btn-outline-light btn-sm">Sign Out</button>
+                    </form>
+                {% else %}
+                    <a href="{% url 'home' %}#benchmarks" class="nav-link">Benchmarks</a>
+                    <a href="{% url 'login' %}" class="nav-link {% if request.resolver_match.url_name == 'login' %}active{% endif %}">Login</a>
+                    <a href="{% url 'register' %}" class="btn btn-gold btn-sm {% if request.resolver_match.url_name == 'register' %}is-active{% endif %}">Register</a>
+                {% endif %}
+            </nav>
+        </div>
+        <div class="scroll-progress" id="scrollProgress"></div>
+    </header>
+
+    {% if messages %}
+    <div class="container messages-wrap">
+        {% for message in messages %}
+            <div class="alert alert-{{ message.tags }}" data-auto-dismiss="true">
+                <span>{{ message }}</span>
+                <button type="button" class="alert-close" aria-label="Close">&times;</button>
+            </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    <main>
+        {% block content %}{% endblock %}
+    </main>
+
+    <footer class="site-footer">
+        <div class="container footer-inner">
+            <span>AgroPredict &mdash; Precision Crop Yield Intelligence</span>
+            <span>Python &middot; Scikit-Learn &middot; XGBoost &middot; Django &middot; MySQL</span>
+        </div>
+    </footer>
+
+    <!-- Quick Jump Command Palette (Ctrl + K) -->
+    <div id="cmdPalette" class="modal-backdrop" role="dialog" aria-modal="true" aria-label="Quick navigation">
+        <div class="cmd-dialog">
+            <div class="cmd-input-wrap">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                <input type="text" id="cmdInput" class="cmd-input" placeholder="Jump to a page or run an action..." autocomplete="off">
+            </div>
+            <ul class="cmd-list" id="cmdList">
+                <li><a class="cmd-item" href="{% url 'home' %}"><span>Home &amp; Overview</span><small>/</small></a></li>
+                {% if user.is_authenticated %}
+                <li><a class="cmd-item" href="{% url 'dashboard' %}"><span>Analytics Dashboard</span><small>/dashboard/</small></a></li>
+                <li><a class="cmd-item" href="{% url 'predict' %}"><span>Predict Crop Yield</span><small>/predict/</small></a></li>
+                <li><a class="cmd-item" href="{% url 'history' %}"><span>Saved History Ledger</span><small>/history/</small></a></li>
+                <li><a class="cmd-item" href="{% url 'compare' %}"><span>Compare Scenarios</span><small>/compare/</small></a></li>
+                <li><a class="cmd-item" href="{% url 'profile' %}"><span>Account Profile</span><small>/profile/</small></a></li>
+                {% else %}
+                <li><a class="cmd-item" href="{% url 'login' %}"><span>Sign In</span><small>/login/</small></a></li>
+                <li><a class="cmd-item" href="{% url 'register' %}"><span>Create Account</span><small>/register/</small></a></li>
+                {% endif %}
+                <li><button type="button" class="cmd-item" data-cmd-action="theme"><span>Toggle Light / Dark Theme</span><small>theme</small></button></li>
+            </ul>
+            <div class="cmd-foot">
+                <span>&uarr;&darr; navigate &middot; Enter open</span>
+                <span>Esc to close</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Confirm Delete Modal -->
+    <div id="confirmModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+        <div class="modal-card">
+            <h3 id="confirmTitle">Confirm Action</h3>
+            <p id="confirmMessage" style="margin: 10px 0 0; color: var(--muted);">Are you sure you want to continue?</p>
+            <div class="modal-actions">
+                <button type="button" id="confirmCancel" class="btn btn-outline btn-sm">Cancel</button>
+                <button type="button" id="confirmAccept" class="btn btn-danger btn-sm">Confirm Delete</button>
+            </div>
+        </div>
+    </div>
+
+    <button type="button" id="scrollTopBtn" class="scroll-top-btn" title="Back to top" aria-label="Back to top">&uarr;</button>
+
+    <script>
+        (function () {
+            /* Theme Toggle + Custom Event for Chart.js */
+            const themeBtn = document.getElementById("themeToggle");
+            function syncThemeIcon() {
+                const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+                if (themeBtn) themeBtn.innerHTML = isDark ? "&#9728;" : "&#9790;";
+            }
+            function toggleTheme() {
+                const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+                if (isDark) {
+                    document.documentElement.removeAttribute("data-theme");
+                    localStorage.setItem("agropredict-theme", "light");
+                } else {
+                    document.documentElement.setAttribute("data-theme", "dark");
+                    localStorage.setItem("agropredict-theme", "dark");
+                }
+                syncThemeIcon();
+                window.dispatchEvent(new Event("agropredict:themechange"));
+            }
+            syncThemeIcon();
+            if (themeBtn) themeBtn.addEventListener("click", toggleTheme);
+
+            /* Mobile Drawer */
+            const navToggle = document.getElementById("navToggle");
+            const navLinks = document.getElementById("navLinks");
+            if (navToggle && navLinks) {
+                navToggle.addEventListener("click", function () { navLinks.classList.toggle("is-open"); });
+            }
+
+            /* Scroll Progress Bar & Back-to-Top */
+            const progressBar = document.getElementById("scrollProgress");
+            const scrollTopBtn = document.getElementById("scrollTopBtn");
+            window.addEventListener("scroll", function () {
+                const scrollTop = window.scrollY || document.documentElement.scrollTop;
+                const docHeight = document.documentElement.scrollHeight - document.documentElement.clientHeight;
+                if (progressBar) {
+                    progressBar.style.width = (docHeight > 0 ? Math.min(100, (scrollTop / docHeight) * 100) : 0) + "%";
+                }
+                if (scrollTopBtn) scrollTopBtn.classList.toggle("is-visible", scrollTop > 300);
+            });
+            if (scrollTopBtn) {
+                scrollTopBtn.addEventListener("click", function () { window.scrollTo({ top: 0, behavior: "smooth" }); });
+            }
+
+            /* Command Palette (Ctrl + K) */
+            const cmdPalette = document.getElementById("cmdPalette");
+            const cmdTrigger = document.getElementById("cmdTrigger");
+            const cmdInput = document.getElementById("cmdInput");
+            const cmdItems = Array.from(document.querySelectorAll("#cmdList .cmd-item"));
+            let cmdIndex = 0;
+
+            function visibleCmdItems() {
+                return cmdItems.filter(function (el) { return el.parentElement.style.display !== "none"; });
+            }
+            function highlightCmd(idx) {
+                const list = visibleCmdItems();
+                cmdItems.forEach(function (el) { el.classList.remove("is-selected"); });
+                if (list.length) {
+                    cmdIndex = ((idx % list.length) + list.length) % list.length;
+                    list[cmdIndex].classList.add("is-selected");
+                }
+            }
+            function openCmd() {
+                if (!cmdPalette) return;
+                cmdPalette.classList.add("is-open");
+                cmdInput.value = "";
+                cmdItems.forEach(function (el) { el.parentElement.style.display = ""; });
+                highlightCmd(0);
+                setTimeout(function () { cmdInput.focus(); }, 20);
+            }
+            function closeCmd() {
+                if (cmdPalette) cmdPalette.classList.remove("is-open");
+            }
+            if (cmdTrigger) cmdTrigger.addEventListener("click", openCmd);
+            if (cmdPalette) {
+                cmdPalette.addEventListener("click", function (e) { if (e.target === cmdPalette) closeCmd(); });
+            }
+            if (cmdInput) {
+                cmdInput.addEventListener("input", function () {
+                    const q = cmdInput.value.trim().toLowerCase();
+                    cmdItems.forEach(function (el) {
+                        el.parentElement.style.display = el.textContent.toLowerCase().includes(q) ? "" : "none";
+                    });
+                    highlightCmd(0);
+                });
+                cmdInput.addEventListener("keydown", function (e) {
+                    const list = visibleCmdItems();
+                    if (e.key === "ArrowDown") { e.preventDefault(); highlightCmd(cmdIndex + 1); }
+                    else if (e.key === "ArrowUp") { e.preventDefault(); highlightCmd(cmdIndex - 1); }
+                    else if (e.key === "Enter" && list[cmdIndex]) { e.preventDefault(); list[cmdIndex].click(); closeCmd(); }
+                });
+            }
+            document.addEventListener("click", function (e) {
+                const action = e.target.closest("[data-cmd-action='theme']");
+                if (action) { toggleTheme(); closeCmd(); }
+            });
+
+            /* Password Toggle */
+            document.querySelectorAll('input[type="password"]').forEach(function (input) {
+                const wrap = document.createElement("div");
+                wrap.className = "password-wrap";
+                input.parentNode.insertBefore(wrap, input);
+                wrap.appendChild(input);
+                const btn = document.createElement("button");
+                btn.type = "button";
+                btn.className = "pwd-toggle";
+                btn.textContent = "Show";
+                btn.addEventListener("click", function () {
+                    const hidden = input.type === "password";
+                    input.type = hidden ? "text" : "password";
+                    btn.textContent = hidden ? "Hide" : "Show";
+                });
+                wrap.appendChild(btn);
+            });
+
+            /* Ripple + Spotlight Mouse Tracking */
+            document.addEventListener("pointerdown", function (event) {
+                const el = event.target.closest(".btn, .nav-link, .tab-btn, .preset-chip");
+                if (!el || el.disabled) return;
+                const rect = el.getBoundingClientRect();
+                const size = Math.max(rect.width, rect.height);
+                const ripple = document.createElement("span");
+                ripple.className = "btn-ripple";
+                ripple.style.width = size + "px";
+                ripple.style.height = size + "px";
+                ripple.style.left = ((event.clientX || rect.left + rect.width / 2) - rect.left - size / 2) + "px";
+                ripple.style.top = ((event.clientY || rect.top + rect.height / 2) - rect.top - size / 2) + "px";
+                el.appendChild(ripple);
+                setTimeout(function () { ripple.remove(); }, 560);
+            });
+
+            document.querySelectorAll(".spotlight").forEach(function (card) {
+                card.addEventListener("pointermove", function (e) {
+                    const r = card.getBoundingClientRect();
+                    card.style.setProperty("--mx", (e.clientX - r.left) + "px");
+                    card.style.setProperty("--my", (e.clientY - r.top) + "px");
+                });
+            });
+
+            /* Alerts & Tabs */
+            document.addEventListener("click", function (event) {
+                const closeBtn = event.target.closest(".alert-close");
+                if (closeBtn) {
+                    const alert = closeBtn.closest(".alert");
+                    alert.classList.add("is-leaving");
+                    setTimeout(function () { alert.remove(); }, 350);
+                    return;
+                }
+                const tabBtn = event.target.closest(".tab-btn[data-tab-target]");
+                if (!tabBtn) return;
+                const targetId = tabBtn.getAttribute("data-tab-target");
+                const group = tabBtn.closest(".tab-bar");
+                if (group) group.querySelectorAll(".tab-btn").forEach(function (b) { b.classList.remove("is-active"); });
+                tabBtn.classList.add("is-active");
+                document.querySelectorAll(".tab-panel").forEach(function (panel) {
+                    panel.classList.toggle("is-active", panel.id === targetId);
+                });
+            });
+
+            document.querySelectorAll('.alert[data-auto-dismiss="true"]').forEach(function (alert) {
+                setTimeout(function () {
+                    alert.classList.add("is-leaving");
+                    setTimeout(function () { alert.remove(); }, 350);
+                }, 5200);
+            });
+
+            /* Confirm Modal & Global Shortcuts */
+            const modal = document.getElementById("confirmModal");
+            const modalTitle = document.getElementById("confirmTitle");
+            const modalMsg = document.getElementById("confirmMessage");
+            const modalCancel = document.getElementById("confirmCancel");
+            const modalAccept = document.getElementById("confirmAccept");
+            let pendingForm = null;
+
+            function closeModal() { if (modal) modal.classList.remove("is-open"); pendingForm = null; }
+            document.addEventListener("click", function (event) {
+                const trigger = event.target.closest("[data-confirm-trigger]");
+                if (!trigger) return;
+                event.preventDefault();
+                pendingForm = trigger.closest("form");
+                modalTitle.textContent = trigger.getAttribute("data-confirm-title") || "Confirm Delete";
+                modalMsg.textContent = trigger.getAttribute("data-confirm-message") || "Are you sure you want to delete this item?";
+                modal.classList.add("is-open");
+            });
+            if (modalCancel) modalCancel.addEventListener("click", closeModal);
+            if (modalAccept) modalAccept.addEventListener("click", function () { if (pendingForm) pendingForm.submit(); });
+            if (modal) modal.addEventListener("click", function (e) { if (e.target === modal) closeModal(); });
+
+            document.addEventListener("keydown", function (e) {
+                if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+                    e.preventDefault();
+                    cmdPalette.classList.contains("is-open") ? closeCmd() : openCmd();
+                } else if (e.key === "Escape") {
+                    closeCmd();
+                    closeModal();
+                }
+            });
+
+            /* Count-Up KPIs */
+            function animateCount(el) {
+                const raw = parseFloat(el.getAttribute("data-countup"));
+                if (isNaN(raw)) return;
+                const decimals = parseInt(el.getAttribute("data-decimals") || "0", 10);
+                const duration = 700;
+                const start = performance.now();
+                function frame(now) {
+                    const t = Math.min(1, (now - start) / duration);
+                    const eased = 1 - Math.pow(1 - t, 3);
+                    const val = raw * eased;
+                    el.textContent = decimals > 0 ? val.toFixed(decimals) : Math.round(val).toString();
+                    if (t < 1) requestAnimationFrame(frame);
+                }
+                requestAnimationFrame(frame);
+            }
+
+            /* IntersectionObserver Reveal + Count-Up Trigger */
+            const reveals = document.querySelectorAll(".reveal");
+            if ("IntersectionObserver" in window && reveals.length) {
+                const observer = new IntersectionObserver(function (entries) {
+                    entries.forEach(function (entry) {
+                        if (entry.isIntersecting) {
+                            entry.target.classList.add("is-visible");
+                            entry.target.querySelectorAll("[data-countup]").forEach(animateCount);
+                            observer.unobserve(entry.target);
+                        }
+                    });
+                }, { threshold: 0.1 });
+                reveals.forEach(function (el) { observer.observe(el); });
+            } else {
+                reveals.forEach(function (el) {
+                    el.classList.add("is-visible");
+                    el.querySelectorAll("[data-countup]").forEach(animateCount);
+                });
+            }
+        })();
+    </script>
+</body>
+</html>

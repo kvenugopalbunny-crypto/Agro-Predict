@@ -1,0 +1,413 @@
+{% extends "predictor/base.html" %}
+{% load static %}
+{% block title %}Dashboard | AgroPredict{% endblock %}
+
+{% block content %}
+<section class="page-header-mesh">
+    <div class="mesh-grid-bg"></div>
+    <div class="container page-header-inner">
+        <div>
+            <span class="eyebrow" style="margin-bottom: 6px;">Analytics Workspace &middot; {{ db_engine }}</span>
+            <h1>Welcome, {{ user.first_name|default:user.username }}</h1>
+            <p>Interactive crop yield charts, historical performance, and model benchmarks.</p>
+        </div>
+        <div class="no-print" style="display: flex; gap: 10px; flex-wrap: wrap;">
+            <a href="{% url 'predict' %}" class="btn btn-gold btn-sm">New Prediction</a>
+            <a href="{% url 'compare' %}" class="btn btn-outline-light btn-sm">Compare Scenarios</a>
+            {% if total_count > 0 %}
+                <a href="{% url 'export_history_csv' %}" class="btn btn-outline-light btn-sm">CSV</a>
+                <a href="{% url 'export_history_json' %}" class="btn btn-outline-light btn-sm">JSON</a>
+            {% endif %}
+        </div>
+    </div>
+</section>
+
+<section class="section" style="padding-top: 30px;">
+    <div class="container">
+        {% if not artifacts_ready %}
+        <div class="alert alert-warning" style="margin-bottom: 20px;">
+            <span><strong>Model not trained yet:</strong> Add <code>crop_yield.csv</code> to <code>data/</code> and run <code>python ml\train_model.py</code>.</span>
+        </div>
+        {% endif %}
+
+        <div class="dash-stats-grid reveal">
+            <div class="stat-tile">
+                <div class="result-label">Total Forecasts</div>
+                <div class="stat-tile-value">{{ total_count }}</div>
+            </div>
+            <div class="stat-tile">
+                <div class="result-label">Average Yield</div>
+                <div class="stat-tile-value">{{ avg_yield|floatformat:2 }}</div>
+            </div>
+            <div class="stat-tile">
+                <div class="result-label">Saved Favorites</div>
+                <div class="stat-tile-value">{{ favorites_count }}</div>
+            </div>
+            <div class="stat-tile">
+                <div class="result-label">Top Forecasted Crop</div>
+                <div class="stat-tile-value" style="font-size: 1.35rem;">{{ top_crop }}</div>
+            </div>
+        </div>
+
+        <div class="dash-secondary-strip reveal">
+            <div class="mini-stat">
+                <div class="mini-stat-label">Total Area (ha)</div>
+                <div class="mini-stat-value">{{ total_area|floatformat:1 }}</div>
+            </div>
+            <div class="mini-stat">
+                <div class="mini-stat-label">Cumulative Production</div>
+                <div class="mini-stat-value">{{ total_production|floatformat:1 }}</div>
+            </div>
+            <div class="mini-stat">
+                <div class="mini-stat-label">Crops / States</div>
+                <div class="mini-stat-value">{{ unique_crops }} / {{ unique_states }}</div>
+            </div>
+            <div class="mini-stat">
+                <div class="mini-stat-label">Active Model{% if best_r2 is not None %} (R&sup2;){% endif %}</div>
+                <div class="mini-stat-value">{{ best_model|default:"Not Ready" }}{% if best_r2 is not None %} &middot; {{ best_r2 }}{% endif %}</div>
+            </div>
+        </div>
+
+        <div class="tab-bar no-print" role="tablist">
+            <button type="button" class="tab-btn is-active" data-tab-target="tab-overview">Overview &amp; Charts</button>
+            <button type="button" class="tab-btn" data-tab-target="tab-breakdown">Crop, Season &amp; State Breakdown</button>
+            <button type="button" class="tab-btn" data-tab-target="tab-metrics">Model Metrics</button>
+        </div>
+
+        <div id="tab-overview" class="tab-panel is-active">
+            {% if total_count > 0 %}
+            <div class="charts-grid reveal">
+                <div class="card card-forest">
+                    <div class="card-title-row">
+                        <h3 style="font-size: 1.2rem;">Average Yield by Crop</h3>
+                        <span class="pill">Interactive</span>
+                    </div>
+                    <div class="chart-canvas-box">
+                        <canvas id="cropYieldChart"></canvas>
+                    </div>
+                </div>
+                <div class="card card-accent">
+                    <h3 style="font-size: 1.2rem; margin-bottom: 16px;">Seasonal Mix</h3>
+                    <div class="chart-canvas-box">
+                        <canvas id="seasonDoughnutChart"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            {% if chart_trend_values|length >= 2 %}
+            <div class="card card-forest reveal" style="margin-bottom: 24px;">
+                <h3 style="font-size: 1.2rem; margin-bottom: 14px;">Recent Yield Trend (Last 10 Forecasts)</h3>
+                <div class="chart-canvas-box" style="height: 225px;">
+                    <canvas id="yieldTrendChart"></canvas>
+                </div>
+            </div>
+            {% endif %}
+            {% endif %}
+
+            {% if latest_record %}
+            <div class="latest-highlight">
+                <div>
+                    <span class="eyebrow" style="margin-bottom: 4px;">Latest Forecast</span>
+                    <h3>{{ latest_record.crop }} &mdash; {{ latest_record.state }}</h3>
+                    <p class="latest-meta">{{ latest_record.season }} &middot; {{ latest_record.crop_year }} &middot; {{ latest_record.area|floatformat:2 }} ha &middot; {{ latest_record.created_at|date:"d M Y, H:i" }}</p>
+                </div>
+                <div class="latest-metrics">
+                    <div>
+                        <div class="mini-stat-label" style="color: #cdd8d1;">Predicted Yield</div>
+                        <div class="latest-metric-val">{{ latest_record.predicted_yield|floatformat:2 }}</div>
+                    </div>
+                    <div>
+                        <div class="mini-stat-label" style="color: #cdd8d1;">Est. Production</div>
+                        <div class="latest-metric-val">{{ latest_record.estimated_production|floatformat:2 }}</div>
+                    </div>
+                </div>
+            </div>
+            {% endif %}
+
+            <div class="card card-forest">
+                <div class="card-title-row">
+                    <h3 style="font-size: 1.32rem;">Recent Predictions</h3>
+                    <a href="{% url 'history' %}" class="btn btn-outline btn-sm no-print">View Full Ledger</a>
+                </div>
+                {% if recent_predictions %}
+                <div class="table-wrap">
+                    <table class="classic-table">
+                        <thead>
+                            <tr>
+                                <th></th>
+                                <th>Date</th>
+                                <th>Crop</th>
+                                <th>State</th>
+                                <th>Season</th>
+                                <th>Year</th>
+                                <th>Yield</th>
+                                <th>Est. Prod.</th>
+                                <th class="no-print">Tweak</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for rec in recent_predictions %}
+                            <tr>
+                                <td>
+                                    <form method="post" action="{% url 'toggle_favorite' rec.pk %}" class="inline-form">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="next" value="{% url 'dashboard' %}">
+                                        <button type="submit" class="star-btn {% if rec.is_favorite %}is-fav{% endif %}" title="Toggle favorite">{% if rec.is_favorite %}&#9733;{% else %}&#9734;{% endif %}</button>
+                                    </form>
+                                </td>
+                                <td>{{ rec.created_at|date:"d M Y" }}</td>
+                                <td>
+                                    <strong>{{ rec.crop }}</strong>
+                                    {% if rec.notes %}<div class="note-preview">{{ rec.notes }}</div>{% endif %}
+                                </td>
+                                <td>{{ rec.state }}</td>
+                                <td>{{ rec.season }}</td>
+                                <td>{{ rec.crop_year }}</td>
+                                <td style="color: var(--success-text); font-weight: 700;">{{ rec.predicted_yield|floatformat:2 }}</td>
+                                <td>{{ rec.estimated_production|floatformat:2 }}</td>
+                                <td class="no-print">
+                                    <a href="{% url 'predict' %}?duplicate={{ rec.pk }}" class="btn btn-outline btn-xs">Clone</a>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <div class="empty-state">
+                    <h3>No forecasts recorded yet</h3>
+                    <p>Run your first prediction to unlock interactive charts and history insights.</p>
+                    <a href="{% url 'predict' %}" class="btn btn-primary" style="margin-top: 16px;">Make First Prediction</a>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+
+        <div id="tab-breakdown" class="tab-panel">
+            {% if crop_breakdown or season_breakdown %}
+            <div class="two-col">
+                <div class="card card-forest">
+                    <h3 style="margin-bottom: 18px;">Top Crops Forecasted</h3>
+                    <div class="bar-list">
+                        {% for item in crop_breakdown %}
+                        <div>
+                            <div class="bar-header">
+                                <strong>{{ item.name }}</strong>
+                                <span>{{ item.total }} run{{ item.total|pluralize }} &middot; Avg {{ item.avg_yield|floatformat:2 }}</span>
+                            </div>
+                            <div class="bar-track"><div class="bar-fill" style="width: {{ item.percent }}%;"></div></div>
+                        </div>
+                        {% endfor %}
+                    </div>
+                </div>
+                <div class="card card-accent">
+                    <h3 style="margin-bottom: 18px;">Forecasts by Season</h3>
+                    <div class="bar-list">
+                        {% for item in season_breakdown %}
+                        <div>
+                            <div class="bar-header">
+                                <strong>{{ item.name }}</strong>
+                                <span>{{ item.total }} run{{ item.total|pluralize }} &middot; Avg {{ item.avg_yield|floatformat:2 }}</span>
+                            </div>
+                            <div class="bar-track"><div class="bar-fill gold" style="width: {{ item.percent }}%;"></div></div>
+                        </div>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+            {% if state_breakdown %}
+            <div class="card card-forest stack-sm">
+                <h3 style="margin-bottom: 18px;">Top States Forecasted</h3>
+                <div class="bar-list">
+                    {% for item in state_breakdown %}
+                    <div>
+                        <div class="bar-header">
+                            <strong>{{ item.name }}</strong>
+                            <span>{{ item.total }} run{{ item.total|pluralize }} &middot; Avg {{ item.avg_yield|floatformat:2 }}</span>
+                        </div>
+                        <div class="bar-track"><div class="bar-fill" style="width: {{ item.percent }}%;"></div></div>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+            {% endif %}
+            {% else %}
+            <div class="card card-forest empty-state">
+                <h3>No breakdown data yet</h3>
+                <p>Save a crop prediction to populate crop, season, and state distributions.</p>
+                <a href="{% url 'predict' %}" class="btn btn-primary" style="margin-top: 16px;">Go to Predict Yield</a>
+            </div>
+            {% endif %}
+        </div>
+
+        <div id="tab-metrics" class="tab-panel">
+            {% if metrics or has_chart %}
+            <div class="two-col">
+                {% if metrics %}
+                <div class="card card-forest">
+                    <h3 style="margin-bottom: 16px;">Model Benchmark Comparison</h3>
+                    <div class="table-wrap">
+                        <table class="classic-table" style="min-width: 100%;">
+                            <thead><tr><th>Algorithm</th><th>R&sup2;</th><th>RMSE</th><th>MAE</th></tr></thead>
+                            <tbody>
+                                {% for row in metrics %}
+                                <tr class="{% if row.model == best_model %}row-highlight{% endif %}">
+                                    <td>{{ row.model }}</td>
+                                    <td>{{ row.r2 }}</td>
+                                    <td>{{ row.rmse }}</td>
+                                    <td>{{ row.mae }}</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                {% endif %}
+                {% if has_chart %}
+                <div class="card card-accent">
+                    <h3 style="margin-bottom: 16px;">Top Feature Importance</h3>
+                    <img src="{% url 'feature_importance' %}" alt="Feature Importance Chart" class="chart-img">
+                </div>
+                {% endif %}
+            </div>
+            {% else %}
+            <div class="card card-forest empty-state">
+                <h3>Model metrics unavailable</h3>
+                <p>Run <code>python ml\train_model.py</code> to generate metrics and feature importance.</p>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</section>
+
+{% if total_count > 0 %}
+{{ chart_crop_labels|json_script:"chart-crop-labels" }}
+{{ chart_crop_yields|json_script:"chart-crop-yields" }}
+{{ chart_season_labels|json_script:"chart-season-labels" }}
+{{ chart_season_counts|json_script:"chart-season-counts" }}
+{{ chart_trend_labels|json_script:"chart-trend-labels" }}
+{{ chart_trend_values|json_script:"chart-trend-values" }}
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<script>
+    (function () {
+        if (typeof Chart === "undefined") return;
+
+        const cropLabels = JSON.parse(document.getElementById("chart-crop-labels").textContent);
+        const cropYields = JSON.parse(document.getElementById("chart-crop-yields").textContent);
+        const seasonLabels = JSON.parse(document.getElementById("chart-season-labels").textContent);
+        const seasonCounts = JSON.parse(document.getElementById("chart-season-counts").textContent);
+        const trendLabels = JSON.parse(document.getElementById("chart-trend-labels").textContent);
+        const trendValues = JSON.parse(document.getElementById("chart-trend-values").textContent);
+
+        let charts = [];
+
+        function getPalette() {
+            const dark = document.documentElement.getAttribute("data-theme") === "dark";
+            return {
+                text: dark ? "#cbd8d1" : "#3a4540",
+                grid: dark ? "rgba(255,255,255,0.08)" : "rgba(24,54,40,0.09)",
+                bar: dark ? "#4ea178" : "#183628",
+                gold: dark ? "#d6b062" : "#a8843f",
+                slicePalette: dark
+                    ? ["#4ea178", "#d6b062", "#6ba6be", "#87c99f", "#b68c40", "#768f83"]
+                    : ["#183628", "#a8843f", "#4a6b5b", "#c9a45c", "#2d5e48", "#8b7240"],
+            };
+        }
+
+        function renderCharts() {
+            charts.forEach(function (c) { c.destroy(); });
+            charts = [];
+            const p = getPalette();
+
+            const cropEl = document.getElementById("cropYieldChart");
+            if (cropEl && cropLabels.length) {
+                charts.push(new Chart(cropEl, {
+                    type: "bar",
+                    data: {
+                        labels: cropLabels,
+                        datasets: [{
+                            label: "Avg Yield / ha",
+                            data: cropYields,
+                            backgroundColor: p.bar,
+                            borderColor: p.gold,
+                            borderWidth: 1,
+                            borderRadius: 6,
+                        }],
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: { legend: { display: false } },
+                        scales: {
+                            x: { ticks: { color: p.text }, grid: { display: false } },
+                            y: { ticks: { color: p.text }, grid: { color: p.grid }, beginAtZero: true },
+                        },
+                    },
+                }));
+            }
+
+            const seasonEl = document.getElementById("seasonDoughnutChart");
+            if (seasonEl && seasonLabels.length) {
+                charts.push(new Chart(seasonEl, {
+                    type: "doughnut",
+                    data: {
+                        labels: seasonLabels,
+                        datasets: [{
+                            data: seasonCounts,
+                            backgroundColor: p.slicePalette,
+                            borderWidth: 1,
+                        }],
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: { position: "bottom", labels: { color: p.text, boxWidth: 12 } },
+                        },
+                    },
+                }));
+            }
+
+            const trendEl = document.getElementById("yieldTrendChart");
+            if (trendEl && trendValues.length >= 2) {
+                charts.push(new Chart(trendEl, {
+                    type: "line",
+                    data: {
+                        labels: trendLabels,
+                        datasets: [{
+                            label: "Predicted Yield",
+                            data: trendValues,
+                            borderColor: p.gold,
+                            backgroundColor: "rgba(168, 132, 63, 0.16)",
+                            fill: true,
+                            tension: 0.35,
+                            pointRadius: 4,
+                            pointBackgroundColor: p.bar,
+                        }],
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: { legend: { display: false } },
+                        scales: {
+                            x: { ticks: { color: p.text }, grid: { display: false } },
+                            y: { ticks: { color: p.text }, grid: { color: p.grid }, beginAtZero: true },
+                        },
+                    },
+                }));
+            }
+        }
+
+        renderCharts();
+        const themeBtn = document.getElementById("themeToggle");
+        if (themeBtn) {
+            window.addEventListener("agropredict:themechange", function () {
+    setTimeout(renderCharts, 30);
+});
+            });
+        }
+    })();
+</script>
+{% endif %}
+{% endblock %}

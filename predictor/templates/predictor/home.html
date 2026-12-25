@@ -1,0 +1,258 @@
+{% extends "predictor/base.html" %}
+{% block title %}AgroPredict | Smart Crop Yield Intelligence{% endblock %}
+
+{% block content %}
+<section class="hero-ui">
+    <div class="mesh-grid-bg"></div>
+    <div class="orb orb-emerald"></div>
+    <div class="orb orb-gold"></div>
+
+    <div class="container hero-grid">
+        <div>
+            <div class="hero-badge-row">
+                <span class="hero-badge"><span class="pulse-dot"></span> ML Engine Active</span>
+                <span class="hero-badge">MySQL Ledger</span>
+                <span class="hero-badge">Press Ctrl + K</span>
+            </div>
+            <h1>
+                Precision <span class="text-gradient">Crop Yield</span> Forecasting for Modern Agriculture
+            </h1>
+            <p class="hero-lead">
+                Turn rainfall, area, fertilizer, and pesticide inputs into actionable harvest estimates, input intensity diagnostics, and interactive analytics—powered by Scikit-Learn, XGBoost, Django, and MySQL.
+            </p>
+            <div class="hero-actions">
+                {% if user.is_authenticated %}
+                    <a href="{% url 'predict' %}" class="btn btn-gold">Open Yield Predictor &rarr;</a>
+                    <a href="{% url 'dashboard' %}" class="btn btn-outline-light">Analytics Dashboard</a>
+                {% else %}
+                    <a href="{% url 'register' %}" class="btn btn-gold">Create Free Account &rarr;</a>
+                    <a href="{% url 'login' %}" class="btn btn-outline-light">Sign In</a>
+                {% endif %}
+            </div>
+        </div>
+
+        <aside class="ui-mockup" aria-label="Platform telemetry preview">
+            <div class="mockup-top">
+                <div class="mockup-dots"><span></span><span></span><span></span></div>
+                <span class="mockup-label">agropredict / live-telemetry</span>
+            </div>
+
+            <div class="mockup-kpis">
+                <div class="mockup-kpi">
+                    <span>Crops Modeled</span>
+                    <strong>{{ crop_count|default:"—" }}</strong>
+                </div>
+                <div class="mockup-kpi gold">
+                    <span>Best Model R&sup2;</span>
+                    <strong>{% if best_r2 is not None %}{{ best_r2 }}{% else %}—{% endif %}</strong>
+                </div>
+                <div class="mockup-kpi">
+                    <span>States Covered</span>
+                    <strong>{{ state_count|default:"—" }}</strong>
+                </div>
+                <div class="mockup-kpi">
+                    <span>Saved Forecasts</span>
+                    <strong>{{ total_predictions }}</strong>
+                </div>
+            </div>
+
+            <div class="mockup-chart">
+                <div class="mockup-chart-head">
+                    <span>Yield Forecast Trajectory</span>
+                    <span class="mono" style="color: #8ce4b6;">+12.4% avg</span>
+                </div>
+                <svg viewBox="0 0 320 74" fill="none" aria-hidden="true">
+                    <defs>
+                        <linearGradient id="sparkFill" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stop-color="#5ce09e" stop-opacity="0.32"/>
+                            <stop offset="100%" stop-color="#5ce09e" stop-opacity="0"/>
+                        </linearGradient>
+                    </defs>
+                    <path d="M0 58 C 40 50, 62 34, 96 39 C 132 44, 152 20, 190 24 C 228 28, 255 12, 290 15 L 320 9 L 320 74 L 0 74 Z" fill="url(#sparkFill)"/>
+                    <path class="sparkline-draw" d="M0 58 C 40 50, 62 34, 96 39 C 132 44, 152 20, 190 24 C 228 28, 255 12, 290 15 L 320 9" stroke="#8ce4b6" stroke-width="2.5" stroke-linecap="round"/>
+                    <circle cx="96" cy="39" r="3.5" fill="#e0c482"/>
+                    <circle cx="190" cy="24" r="3.5" fill="#e0c482"/>
+                    <circle cx="290" cy="15" r="4" fill="#5ce09e"/>
+                </svg>
+            </div>
+
+            <div class="mockup-footer">
+                <span>Model: <strong style="color: #fffdf8;">{{ best_model|default:"Ready" }}</strong></span>
+                <span class="mockup-chip">DB: ONLINE</span>
+            </div>
+        </aside>
+    </div>
+</section>
+
+<div class="container">
+    <div class="trust-strip reveal">
+        <div class="trust-item">
+            <strong>{{ best_model|default:"ML Ensemble" }}</strong>
+            <span>Active Algorithm</span>
+        </div>
+        <div class="trust-item">
+            <strong data-countup="{{ total_users }}" data-decimals="0">{{ total_users }}</strong>
+            <span>Registered Analysts</span>
+        </div>
+        <div class="trust-item">
+            <strong>CSV &amp; JSON</strong>
+            <span>Report Exports</span>
+        </div>
+        <div class="trust-item">
+            <strong>Ctrl + K</strong>
+            <span>Quick Navigation</span>
+        </div>
+    </div>
+</div>
+
+<section class="section">
+    <div class="container">
+        <div class="section-header reveal">
+            <span class="eyebrow">Seasonal Profiles</span>
+            <h2>Featured Crops &amp; Growing Profiles</h2>
+            <div class="ornament-rule"></div>
+            <p>Crisp vector crop cards with seasonal moisture windows and agronomic tips—zero bloated downloads.</p>
+        </div>
+
+        <div class="crop-showcase-grid reveal">
+            {% for crop in showcase_crops %}
+            <article class="crop-card">
+                <div class="crop-art crop-art-{{ crop.theme }}">
+                    <div class="crop-art-bg-ring"></div>
+                    <div class="crop-art-top">
+                        <div class="crop-medallion" aria-hidden="true">
+                            {% if crop.theme == 'rice' %}
+                            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 22V8"/><path d="M12 10c-2-2-5-2-6 0 2 2 5 2 6 0Z"/><path d="M12 14c2-2 5-2 6 0-2 2-5 2-6 0Z"/><path d="M12 6c-1.5-2-3.5-3.5-2-4 2 0 3.5 2 2 4Z"/><path d="M12 6c1.5-2 3.5-3.5 2-4-2 0-3.5 2-2 4Z"/></svg>
+                            {% elif crop.theme == 'wheat' %}
+                            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 22V3"/><path d="M12 7 8 4"/><path d="M12 7l4-3"/><path d="M12 12 7.5 8.5"/><path d="M12 12l4.5-3.5"/><path d="M12 17l-4.5-3.5"/><path d="M12 17l4.5-3.5"/></svg>
+                            {% elif crop.theme == 'sugarcane' %}
+                            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M9 22V2"/><path d="M15 22V5"/><path d="M7 16h4"/><path d="M7 10h4"/><path d="M13 18h4"/><path d="M13 12h4"/><path d="M15 5c2.5-1.5 4.5-1 5 1"/></svg>
+                            {% else %}
+                            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="9" r="3.5"/><circle cx="8" cy="12.5" r="3"/><circle cx="16" cy="12.5" r="3"/><path d="M12 15.5V22"/><path d="M8.5 16 12 18l3.5-2"/></svg>
+                            {% endif %}
+                        </div>
+                        <span class="crop-media-tag">{{ crop.season }}</span>
+                    </div>
+                    <div class="crop-art-title">{{ crop.name }}</div>
+                </div>
+                <div class="crop-card-body">
+                    <div class="crop-card-meta">Rainfall: {{ crop.rainfall }}</div>
+                    <p>{{ crop.tip }}</p>
+                </div>
+            </article>
+            {% endfor %}
+        </div>
+    </div>
+</section>
+
+<section class="section section-alt">
+    <div class="container">
+        <div class="section-header reveal">
+            <span class="eyebrow">Platform Architecture</span>
+            <h2>Designed Like a Modern Agritech Suite</h2>
+            <div class="ornament-rule"></div>
+            <p>Every workflow is structured for clarity, speed, and zero-friction analysis.</p>
+        </div>
+
+        <div class="bento-grid reveal">
+            <div class="card card-forest spotlight bento-7">
+                <div class="card-icon">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M3 3v18h18"/><path d="m7 14 4-4 4 3 5-6"/></svg>
+                </div>
+                <span class="feature-num">01 / ANALYTICS</span>
+                <h3>Interactive Theme-Aware Dashboards</h3>
+                <p>Analyze yield averages by crop, seasonal share, and recent 10-forecast trends through live Chart.js canvases that instantly adapt when toggling Light &amp; Dark Mode.</p>
+            </div>
+
+            <div class="card card-accent spotlight bento-5">
+                <div class="card-icon">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/></svg>
+                </div>
+                <span class="feature-num">02 / DIAGNOSTICS</span>
+                <h3>Smart Input Intensity Checks</h3>
+                <p>Calculates real-time <code>kg/ha</code> fertilizer &amp; pesticide ratios, classifies rainfall zones, and surfaces agronomic advisories alongside gross revenue estimates.</p>
+            </div>
+
+            <div class="card card-accent spotlight bento-4">
+                <span class="feature-num">03 / WORKFLOW</span>
+                <h3>What-If Scenario Cloning</h3>
+                <p>Duplicate any saved record straight into the form, adjust inputs, and compare outcomes side-by-side.</p>
+            </div>
+
+            <div class="card card-forest spotlight bento-4">
+                <span class="feature-num">04 / PERSISTENCE</span>
+                <h3>MySQL Account Ledger</h3>
+                <p>Keep forecasts, field notes, and bookmarked favorites safely partitioned per user in MySQL.</p>
+            </div>
+
+            <div class="card card-accent spotlight bento-4">
+                <span class="feature-num">05 / EXPORT</span>
+                <h3>CSV, JSON &amp; Print Reports</h3>
+                <p>Download filtered datasets in one click or print clean, ink-friendly summary sheets directly from the browser.</p>
+            </div>
+        </div>
+    </div>
+</section>
+
+<section class="section" id="benchmarks">
+    <div class="container">
+        <div class="section-header reveal">
+            <span class="eyebrow">Model Validation</span>
+            <h2>Benchmark Performance &amp; Workflow</h2>
+            <div class="ornament-rule"></div>
+            <p>Automatically evaluates candidate regressors and serves the highest-scoring model in production.</p>
+        </div>
+
+        {% if metrics or has_chart %}
+        <div class="two-col reveal" style="margin-bottom: 42px;">
+            {% if metrics %}
+            <div class="card card-forest">
+                <h3 style="margin-bottom: 14px;">Algorithm Comparison</h3>
+                <div class="table-wrap">
+                    <table class="classic-table" style="min-width: 100%;">
+                        <thead><tr><th>Model</th><th>R&sup2;</th><th>RMSE</th><th>MAE</th></tr></thead>
+                        <tbody>
+                            {% for row in metrics %}
+                            <tr class="{% if row.model == best_model %}row-highlight{% endif %}">
+                                <td>{{ row.model }}</td>
+                                <td>{{ row.r2 }}</td>
+                                <td>{{ row.rmse }}</td>
+                                <td>{{ row.mae }}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            {% endif %}
+            {% if has_chart %}
+            <div class="card card-accent">
+                <h3 style="margin-bottom: 14px;">Feature Importance</h3>
+                <img src="{% url 'feature_importance' %}" alt="Feature Importance Chart" class="chart-img">
+            </div>
+            {% endif %}
+        </div>
+        {% endif %}
+
+        <div class="steps-grid reveal">
+            <div class="step-card"><div class="step-badge">01</div><h3>Create Account</h3><p>Launch a private workspace backed by Django Auth and MySQL.</p></div>
+            <div class="step-card"><div class="step-badge">02</div><h3>Enter Parameters</h3><p>Pick crop, state, season, area, rainfall, and chemical inputs.</p></div>
+            <div class="step-card"><div class="step-badge">03</div><h3>Diagnose &amp; Price</h3><p>Review yield per ha, advisories, and estimated gross value.</p></div>
+            <div class="step-card"><div class="step-badge">04</div><h3>Compare &amp; Export</h3><p>Clone scenarios, star favorites, and export CSV/JSON reports.</p></div>
+        </div>
+    </div>
+</section>
+
+<section class="cta-band">
+    <div class="mesh-grid-bg"></div>
+    <div class="container">
+        <h2>Ready to Forecast Your Next Harvest?</h2>
+        <p>Launch the workspace with live input intensity meters, quick presets, and persistent MySQL analytics.</p>
+        {% if user.is_authenticated %}
+            <a href="{% url 'predict' %}" class="btn btn-gold">Run a Prediction Now &rarr;</a>
+        {% else %}
+            <a href="{% url 'register' %}" class="btn btn-gold">Start Free Account &rarr;</a>
+        {% endif %}
+    </div>
+</section>
+{% endblock %}

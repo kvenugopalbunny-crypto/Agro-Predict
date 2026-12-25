@@ -1,0 +1,163 @@
+{% extends "predictor/base.html" %}
+{% block title %}Prediction History | AgroPredict{% endblock %}
+
+{% block content %}
+<section class="page-header-mesh">
+    <div class="mesh-grid-bg"></div>
+    <div class="container page-header-inner">
+        <div>
+            <span class="eyebrow" style="margin-bottom: 6px;">Persistent Ledger &middot; {{ unfiltered_count }} Total</span>
+            <h1>Saved Prediction Ledger</h1>
+            <p>Search, filter, bookmark, clone, print, and export your forecasts from MySQL.</p>
+        </div>
+        <div class="no-print" style="display: flex; gap: 8px; flex-wrap: wrap;">
+            {% if records %}
+                <a href="{% url 'export_history_csv' %}{% if request.GET.urlencode %}?{{ request.GET.urlencode }}{% endif %}" class="btn btn-outline-light btn-sm">CSV</a>
+                <a href="{% url 'export_history_json' %}{% if request.GET.urlencode %}?{{ request.GET.urlencode }}{% endif %}" class="btn btn-outline-light btn-sm">JSON</a>
+                <button type="button" onclick="window.print()" class="btn btn-outline-light btn-sm">Print</button>
+            {% endif %}
+            <a href="{% url 'predict' %}" class="btn btn-gold btn-sm">New Prediction</a>
+        </div>
+    </div>
+</section>
+
+<section class="section" style="padding-top: 30px;">
+    <div class="container">
+        <div class="stats-row reveal">
+            <div class="stat-tile spotlight">
+                <div class="result-label">Showing Records</div>
+                <div class="stat-tile-value" data-countup="{{ total_count }}" data-decimals="0">{{ total_count }}</div>
+            </div>
+            <div class="stat-tile spotlight">
+                <div class="result-label">Average Yield</div>
+                <div class="stat-tile-value" data-countup="{{ avg_yield|floatformat:2 }}" data-decimals="2">{{ avg_yield|floatformat:2 }}</div>
+            </div>
+            <div class="stat-tile spotlight">
+                <div class="result-label">Cumulative Production</div>
+                <div class="stat-tile-value" data-countup="{{ total_production|floatformat:1 }}" data-decimals="1">{{ total_production|floatformat:1 }}</div>
+            </div>
+            <div class="stat-tile spotlight">
+                <div class="result-label">Favorites Saved</div>
+                <div class="stat-tile-value" data-countup="{{ favorites_count }}" data-decimals="0">{{ favorites_count }}</div>
+            </div>
+        </div>
+
+        <form method="get" class="filter-bar no-print reveal">
+            <input type="text" name="q" value="{{ filters.q }}" placeholder="Search crop, state, or note..." class="form-input">
+            <select name="crop" class="form-input">
+                <option value="">All crops</option>
+                {% for c in crop_options %}
+                    <option value="{{ c }}" {% if filters.crop == c %}selected{% endif %}>{{ c }}</option>
+                {% endfor %}
+            </select>
+            <select name="season" class="form-input">
+                <option value="">All seasons</option>
+                {% for s in season_options %}
+                    <option value="{{ s }}" {% if filters.season == s %}selected{% endif %}>{{ s }}</option>
+                {% endfor %}
+            </select>
+            <select name="sort" class="form-input">
+                <option value="newest" {% if filters.sort == 'newest' %}selected{% endif %}>Newest first</option>
+                <option value="oldest" {% if filters.sort == 'oldest' %}selected{% endif %}>Oldest first</option>
+                <option value="yield_desc" {% if filters.sort == 'yield_desc' %}selected{% endif %}>Highest yield</option>
+                <option value="yield_asc" {% if filters.sort == 'yield_asc' %}selected{% endif %}>Lowest yield</option>
+                <option value="prod_desc" {% if filters.sort == 'prod_desc' %}selected{% endif %}>Highest production</option>
+                <option value="area_desc" {% if filters.sort == 'area_desc' %}selected{% endif %}>Largest area</option>
+            </select>
+            <label class="checkbox-row" style="white-space: nowrap;">
+                <input type="checkbox" name="fav" value="1" {% if filters.fav == '1' %}checked{% endif %}>
+                <span>Favorites</span>
+            </label>
+            <div style="display: flex; gap: 6px;">
+                <button type="submit" class="btn btn-primary btn-sm">Apply</button>
+                <a href="{% url 'history' %}" class="btn btn-outline btn-sm">Clear</a>
+            </div>
+        </form>
+
+        <div class="card card-forest reveal">
+            {% if records %}
+            <div class="card-title-row no-print">
+                <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                    <span class="pill">Top Crop: {{ top_crop }}</span>
+                    <span class="form-help">Showing <strong class="mono">{{ total_count }}</strong> of <strong class="mono">{{ unfiltered_count }}</strong> forecast(s)</span>
+                </div>
+                <form method="post" action="{% url 'clear_history' %}" class="inline-form">
+                    {% csrf_token %}
+                    <button type="button" class="btn btn-danger-outline" data-confirm-trigger data-confirm-title="Clear Entire Ledger?" data-confirm-message="This will permanently delete all {{ unfiltered_count }} saved forecasts from your account.">
+                        Clear All
+                    </button>
+                </form>
+            </div>
+
+            <div class="table-wrap">
+                <table class="classic-table">
+                    <thead>
+                        <tr>
+                            <th class="no-print">Fav</th>
+                            <th>Date</th>
+                            <th>Crop &amp; Notes</th>
+                            <th>State</th>
+                            <th>Season</th>
+                            <th>Year</th>
+                            <th>Area (ha)</th>
+                            <th>Yield</th>
+                            <th>Est. Prod.</th>
+                            <th class="no-print">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for rec in records %}
+                        <tr>
+                            <td class="no-print">
+                                <form method="post" action="{% url 'toggle_favorite' rec.id %}" class="inline-form">
+                                    {% csrf_token %}
+                                    <button type="submit" class="star-btn {% if rec.is_favorite %}is-fav{% endif %}" title="Toggle favorite">{% if rec.is_favorite %}&#9733;{% else %}&#9734;{% endif %}</button>
+                                </form>
+                            </td>
+                            <td class="mono" style="font-size: 0.81rem;">{{ rec.created_at|date:"d M Y" }}</td>
+                            <td>
+                                <strong>{{ rec.crop }}</strong>
+                                {% if rec.notes %}<div class="note-preview" title="{{ rec.notes }}">{{ rec.notes }}</div>{% endif %}
+                            </td>
+                            <td>
+                                 {{ rec.state }}
+                                 {% if rec.district %}<div class="note-preview">{{ rec.district }}</div>{% endif %}
+                            </td>
+                            <td><span class="pill pill-gold" style="padding: 3px 9px; font-size: 0.72rem;">{{ rec.season }}</span></td>
+                            <td class="mono">{{ rec.crop_year }}</td>
+                            <td class="mono">{{ rec.area|floatformat:2 }}</td>
+                            <td class="mono" style="color: var(--success-text); font-weight: 700;">{{ rec.predicted_yield|floatformat:2 }}</td>
+                            <td class="mono">{{ rec.estimated_production|floatformat:2 }}</td>
+                            <td class="no-print">
+                                <div class="action-row">
+                                    <a href="{% url 'predict' %}?duplicate={{ rec.id }}" class="btn btn-outline btn-xs" title="Load inputs into Predict page">Clone</a>
+                                    <form method="post" action="{% url 'delete_prediction' rec.id %}" class="inline-form">
+                                        {% csrf_token %}
+                                        <button type="button" class="btn btn-danger-outline" data-confirm-trigger data-confirm-title="Delete Forecast?" data-confirm-message="Remove {{ rec.crop }} ({{ rec.state }}, {{ rec.crop_year }}) from your ledger?">
+                                            Delete
+                                        </button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="empty-state">
+                <svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="var(--brass)" stroke-width="1.5" stroke-linecap="round" style="margin-bottom: 10px; opacity: 0.85;">
+                    <circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>
+                </svg>
+                <h3>No matching predictions found</h3>
+                <p>Adjust your search filters or run a new crop yield forecast.</p>
+                <div style="margin-top: 16px; display: flex; justify-content: center; gap: 10px; flex-wrap: wrap;">
+                    <a href="{% url 'history' %}" class="btn btn-outline btn-sm">Reset Filters</a>
+                    <a href="{% url 'predict' %}" class="btn btn-primary btn-sm">Make a Prediction</a>
+                </div>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</section>
+{% endblock %}

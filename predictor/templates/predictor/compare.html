@@ -1,0 +1,184 @@
+{% extends "predictor/base.html" %}
+{% block title %}Compare Scenarios | AgroPredict{% endblock %}
+
+{% block content %}
+<section class="page-header-mesh">
+    <div class="mesh-grid-bg"></div>
+    <div class="container page-header-inner">
+        <div>
+            <span class="eyebrow" style="margin-bottom: 6px;">What-If Analysis</span>
+            <h1>Scenario Comparison</h1>
+            <p>Evaluate any two saved forecasts side-by-side across yield, production, and field inputs.</p>
+        </div>
+        <div class="no-print" style="display: flex; gap: 8px; flex-wrap: wrap;">
+            {% if record_a and record_b %}
+                <button type="button" onclick="window.print()" class="btn btn-outline-light btn-sm">Print</button>
+            {% endif %}
+            <a href="{% url 'predict' %}" class="btn btn-gold btn-sm">New Prediction</a>
+        </div>
+    </div>
+</section>
+
+<section class="section" style="padding-top: 30px;">
+    <div class="container">
+        {% if records|length < 2 %}
+        <div class="card card-forest empty-state reveal">
+            <svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="var(--brass)" stroke-width="1.5" stroke-linecap="round" style="margin-bottom: 10px; opacity: 0.85;">
+                <rect x="3" y="4" width="7" height="16" rx="2"/><rect x="14" y="4" width="7" height="16" rx="2"/>
+            </svg>
+            <h3>Need at least two saved forecasts</h3>
+            <p>Run one more prediction to unlock side-by-side yield bars and delta breakdowns.</p>
+            <a href="{% url 'predict' %}" class="btn btn-primary" style="margin-top: 16px;">Add Another Forecast</a>
+        </div>
+        {% else %}
+        <div class="card card-accent spotlight no-print reveal" style="margin-bottom: 24px;">
+            <form method="get" class="compare-select-grid">
+                <div class="form-group" style="margin-bottom: 0;">
+                    <label for="a">Scenario A (Baseline)</label>
+                    <select id="a" name="a" class="form-input">
+                        {% for rec in records %}
+                            <option value="{{ rec.pk }}" {% if rec.pk == selected_a %}selected{% endif %}>
+                                #{{ rec.pk }} &middot; {{ rec.crop }} ({{ rec.state }}, {{ rec.crop_year }}) &mdash; {{ rec.predicted_yield|floatformat:2 }}
+                            </option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="form-group" style="margin-bottom: 0;">
+                    <label for="b">Scenario B (Comparison)</label>
+                    <select id="b" name="b" class="form-input">
+                        {% for rec in records %}
+                            <option value="{{ rec.pk }}" {% if rec.pk == selected_b %}selected{% endif %}>
+                                #{{ rec.pk }} &middot; {{ rec.crop }} ({{ rec.state }}, {{ rec.crop_year }}) &mdash; {{ rec.predicted_yield|floatformat:2 }}
+                            </option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <button type="submit" class="btn btn-primary">Compare</button>
+            </form>
+        </div>
+
+        {% if record_a and record_b and deltas %}
+        <div class="latest-highlight reveal" style="margin-bottom: 24px;">
+            <div>
+                <span class="eyebrow" style="margin-bottom: 4px;">Outcome Summary</span>
+                {% if deltas.winner == 'B' %}
+                    <h3>Scenario B leads by +{{ deltas.yield_diff|floatformat:2 }} yield / ha</h3>
+                {% elif deltas.winner == 'A' %}
+                    <h3>Scenario A leads by +{{ deltas.yield_diff|floatformat:2|cut:"-" }} yield / ha</h3>
+                {% else %}
+                    <h3>Both scenarios deliver the exact same yield</h3>
+                {% endif %}
+                <p class="latest-meta">
+                    A: {{ record_a.crop }} ({{ record_a.state }}, {{ record_a.crop_year }}) &nbsp;&middot;&nbsp;
+                    B: {{ record_b.crop }} ({{ record_b.state }}, {{ record_b.crop_year }})
+                </p>
+                <div class="no-print" style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px;">
+                    <a href="{% url 'predict' %}?duplicate={{ record_a.pk }}" class="btn btn-outline-light btn-xs">Clone A</a>
+                    <a href="{% url 'predict' %}?duplicate={{ record_b.pk }}" class="btn btn-outline-light btn-xs">Clone B</a>
+                </div>
+            </div>
+            {% if deltas.yield_pct is not None %}
+            <div>
+                <div class="mini-stat-label" style="color: #cdd8d1;">Yield Change (B vs A)</div>
+                <div class="latest-metric-val">{% if deltas.yield_pct > 0 %}+{% endif %}{{ deltas.yield_pct|floatformat:1 }}%</div>
+            </div>
+            {% endif %}
+        </div>
+
+        <div class="card card-accent spotlight reveal" style="margin-bottom: 24px;" id="compareBarsCard">
+            <div class="card-title-row">
+                <h3 style="font-size: 1.25rem;">Visual Comparison Bars</h3>
+                <div style="display: flex; gap: 10px; font-size: 0.78rem;">
+                    <span class="pill">A: #{{ record_a.pk }} {{ record_a.crop }}</span>
+                    <span class="pill pill-gold">B: #{{ record_b.pk }} {{ record_b.crop }}</span>
+                </div>
+            </div>
+            <div class="bar-list">
+                <div class="cmp-pair" data-a="{{ record_a.predicted_yield }}" data-b="{{ record_b.predicted_yield }}">
+                    <div class="bar-header"><strong>Predicted Yield / ha</strong><span class="mono">A: {{ record_a.predicted_yield|floatformat:2 }} &middot; B: {{ record_b.predicted_yield|floatformat:2 }}</span></div>
+                    <div class="bar-track" style="margin-bottom: 5px;"><div class="bar-fill cmp-a" style="width: 0%;"></div></div>
+                    <div class="bar-track"><div class="bar-fill gold cmp-b" style="width: 0%;"></div></div>
+                </div>
+                <div class="cmp-pair" data-a="{{ record_a.estimated_production }}" data-b="{{ record_b.estimated_production }}">
+                    <div class="bar-header"><strong>Estimated Production</strong><span class="mono">A: {{ record_a.estimated_production|floatformat:2 }} &middot; B: {{ record_b.estimated_production|floatformat:2 }}</span></div>
+                    <div class="bar-track" style="margin-bottom: 5px;"><div class="bar-fill cmp-a" style="width: 0%;"></div></div>
+                    <div class="bar-track"><div class="bar-fill gold cmp-b" style="width: 0%;"></div></div>
+                </div>
+                <div class="cmp-pair" data-a="{{ record_a.annual_rainfall }}" data-b="{{ record_b.annual_rainfall }}">
+                    <div class="bar-header"><strong>Annual Rainfall (mm)</strong><span class="mono">A: {{ record_a.annual_rainfall|floatformat:1 }} &middot; B: {{ record_b.annual_rainfall|floatformat:1 }}</span></div>
+                    <div class="bar-track" style="margin-bottom: 5px;"><div class="bar-fill cmp-a" style="width: 0%;"></div></div>
+                    <div class="bar-track"><div class="bar-fill gold cmp-b" style="width: 0%;"></div></div>
+                </div>
+                <div class="cmp-pair" data-a="{{ record_a.fertilizer }}" data-b="{{ record_b.fertilizer }}">
+                    <div class="bar-header"><strong>Fertilizer (kg)</strong><span class="mono">A: {{ record_a.fertilizer|floatformat:1 }} &middot; B: {{ record_b.fertilizer|floatformat:1 }}</span></div>
+                    <div class="bar-track" style="margin-bottom: 5px;"><div class="bar-fill cmp-a" style="width: 0%;"></div></div>
+                    <div class="bar-track"><div class="bar-fill gold cmp-b" style="width: 0%;"></div></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card card-forest reveal">
+            <h3 style="font-size: 1.25rem; margin-bottom: 14px;">Detailed Metric Table</h3>
+            <div class="table-wrap">
+                <table class="classic-table">
+                    <thead>
+                        <tr>
+                            <th>Metric</th>
+                            <th>Scenario A (#{{ record_a.pk }})</th>
+                            <th>Scenario B (#{{ record_b.pk }})</th>
+                            <th>Difference (B &minus; A)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr><td><strong>Crop</strong></td><td>{{ record_a.crop }}</td><td>{{ record_b.crop }}</td><td>&mdash;</td></tr>
+                        <tr><td><strong>State / Season</strong></td><td>{{ record_a.state }} &middot; {{ record_a.season }}</td><td>{{ record_b.state }} &middot; {{ record_b.season }}</td><td>&mdash;</td></tr>
+                        <tr><td><strong>Year</strong></td><td class="mono">{{ record_a.crop_year }}</td><td class="mono">{{ record_b.crop_year }}</td><td>&mdash;</td></tr>
+                        <tr class="row-highlight">
+                            <td><strong>Predicted Yield</strong></td>
+                            <td class="mono">{{ record_a.predicted_yield|floatformat:2 }}</td>
+                            <td class="mono">{{ record_b.predicted_yield|floatformat:2 }}</td>
+                            <td>
+                                {% if deltas.yield_diff > 0 %}<span class="delta-pos">+{{ deltas.yield_diff|floatformat:2 }}</span>
+                                {% elif deltas.yield_diff < 0 %}<span class="delta-neg">{{ deltas.yield_diff|floatformat:2 }}</span>
+                                {% else %}<span class="delta-flat">0.00</span>{% endif %}
+                            </td>
+                        </tr>
+                        <tr>
+                            <td><strong>Est. Production</strong></td>
+                            <td class="mono">{{ record_a.estimated_production|floatformat:2 }}</td>
+                            <td class="mono">{{ record_b.estimated_production|floatformat:2 }}</td>
+                            <td>
+                                {% if deltas.prod_diff > 0 %}<span class="delta-pos">+{{ deltas.prod_diff|floatformat:2 }}</span>
+                                {% elif deltas.prod_diff < 0 %}<span class="delta-neg">{{ deltas.prod_diff|floatformat:2 }}</span>
+                                {% else %}<span class="delta-flat">0.00</span>{% endif %}
+                            </td>
+                        </tr>
+                        <tr><td>Area (ha)</td><td class="mono">{{ record_a.area|floatformat:2 }}</td><td class="mono">{{ record_b.area|floatformat:2 }}</td><td class="mono">{{ deltas.area_diff|floatformat:2 }}</td></tr>
+                        <tr><td>Annual Rainfall (mm)</td><td class="mono">{{ record_a.annual_rainfall|floatformat:1 }}</td><td class="mono">{{ record_b.annual_rainfall|floatformat:1 }}</td><td class="mono">{{ deltas.rainfall_diff|floatformat:1 }}</td></tr>
+                        <tr><td>Fertilizer (kg)</td><td class="mono">{{ record_a.fertilizer|floatformat:1 }}</td><td class="mono">{{ record_b.fertilizer|floatformat:1 }}</td><td class="mono">{{ deltas.fertilizer_diff|floatformat:1 }}</td></tr>
+                        <tr><td>Pesticide (kg)</td><td class="mono">{{ record_a.pesticide|floatformat:1 }}</td><td class="mono">{{ record_b.pesticide|floatformat:1 }}</td><td class="mono">{{ deltas.pesticide_diff|floatformat:1 }}</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <script>
+            (function () {
+                requestAnimationFrame(function () {
+                    document.querySelectorAll(".cmp-pair").forEach(function (pair) {
+                        const a = Math.max(0, parseFloat(pair.dataset.a || "0"));
+                        const b = Math.max(0, parseFloat(pair.dataset.b || "0"));
+                        const maxVal = Math.max(a, b, 0.0001);
+                        pair.querySelector(".cmp-a").style.width = Math.round((a / maxVal) * 100) + "%";
+                        pair.querySelector(".cmp-b").style.width = Math.round((b / maxVal) * 100) + "%";
+                    });
+                });
+            })();
+        </script>
+        {% endif %}
+        {% endif %}
+    </div>
+</section>
+{% endblock %}

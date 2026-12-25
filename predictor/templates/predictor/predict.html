@@ -1,0 +1,384 @@
+{% extends "predictor/base.html" %}
+{% block title %}Predict Yield | AgroPredict{% endblock %}
+
+{% block content %}
+<section class="page-header-mesh">
+    <div class="mesh-grid-bg"></div>
+    <div class="container page-header-inner">
+        <div>
+            <span class="eyebrow" style="margin-bottom: 6px;">{{ rows_total|default:"90000" }} Records &middot; {{ district_count }} Districts</span>
+            <h1>Yield Prediction Workspace</h1>
+            <p>Select your state, district, and crop to forecast Tonnes / Hectare against real 2014–2020 Indian benchmarks.</p>
+        </div>
+        {% if best_model %}
+            <span class="hero-badge"><span class="pulse-dot"></span> {{ best_model }}</span>
+        {% endif %}
+    </div>
+</section>
+
+<section class="section" style="padding-top: 30px;">
+    <div class="container">
+        <div class="stepper no-print" id="predictStepper">
+            <div class="step-item is-active" id="step1">
+                <span class="step-num">1</span>
+                <div class="step-text"><strong>Location &amp; Crop</strong><span>State, district &amp; crop</span></div>
+            </div>
+            <div class="step-item" id="step2">
+                <span class="step-num">2</span>
+                <div class="step-text"><strong>Season &amp; Area</strong><span>Season, year &amp; hectares</span></div>
+            </div>
+            <div class="step-item {% if prediction %}is-complete{% endif %}" id="step3">
+                <span class="step-num">{% if prediction %}&#10003;{% else %}3{% endif %}</span>
+                <div class="step-text"><strong>Forecast &amp; Benchmarks</strong><span>Tonnes/ha &amp; national rank</span></div>
+            </div>
+        </div>
+
+        {% if duplicated_from %}
+        <div class="alert alert-info no-print" style="margin-bottom: 18px;">
+            <span>Loaded parameters from <strong>#{{ duplicated_from.pk }} &middot; {{ duplicated_from.crop }} ({% if duplicated_from.district %}{{ duplicated_from.district }}, {% endif %}{{ duplicated_from.state }}, {{ duplicated_from.crop_year }})</strong>. Adjust any field below and run a fresh forecast.</span>
+        </div>
+        {% endif %}
+
+        {% if not artifacts_ready %}
+        <div class="alert alert-warning" style="margin-bottom: 20px;">
+            <span><strong>Model not trained yet:</strong> Run <code>python ml\train_model.py</code> first.</span>
+        </div>
+        {% endif %}
+
+        {% if error %}
+        <div class="alert alert-error" style="margin-bottom: 20px;"><span>{{ error }}</span></div>
+        {% endif %}
+
+        <div class="dash-grid">
+            <div class="card card-forest">
+                <h2 style="font-size: 1.42rem; margin-bottom: 14px;">District &amp; Crop Inputs</h2>
+
+                <div class="preset-row no-print">
+                    <span class="preset-label">Quick Presets:</span>
+                    <button type="button" class="preset-chip" data-crop="Rice" data-state="Andhra Pradesh" data-district="CHITTOOR" data-season="Kharif" data-year="2020" data-area="1000">Rice (Chittoor, AP)</button>
+                    <button type="button" class="preset-chip" data-crop="Wheat" data-state="Punjab" data-district="LUDHIANA" data-season="Rabi" data-year="2020" data-area="1500">Wheat (Ludhiana, PB)</button>
+                    <button type="button" class="preset-chip" data-crop="Sugarcane" data-state="Maharashtra" data-district="PUNE" data-season="Whole Year" data-year="2020" data-area="800">Sugarcane (Pune, MH)</button>
+                </div>
+
+                <form method="post" id="predictForm">
+                    {% csrf_token %}
+                    <div class="form-grid" style="margin-bottom: 18px;">
+                        <div class="form-group">
+                            <label for="crop">Crop</label>
+                            <select id="crop" name="crop" required class="form-input">
+                                <option value="">Select crop</option>
+                                {% for item in crops %}
+                                    <option value="{{ item }}" {% if form_values.crop == item %}selected{% endif %}>{{ item }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="state">State</label>
+                            <select id="state" name="state" required class="form-input">
+                                <option value="">Select state</option>
+                                {% for item in states %}
+                                    <option value="{{ item }}" {% if form_values.state == item %}selected{% endif %}>{{ item }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="district">District</label>
+                            <select id="district" name="district" required class="form-input" data-initial-district="{{ form_values.district }}">
+                                <option value="">Select state first</option>
+                            </select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="season">Season</label>
+                            <select id="season" name="season" required class="form-input">
+                                <option value="">Select season</option>
+                                {% for item in seasons %}
+                                    <option value="{{ item }}" {% if form_values.season == item %}selected{% endif %}>{{ item }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="crop_year">Crop Year</label>
+                            <input id="crop_year" name="crop_year" type="number" min="1990" max="2035" value="{{ form_values.crop_year }}" required class="form-input">
+                        </div>
+
+                        <div class="form-group">
+                            <label for="area">Area (hectares)</label>
+                            <input id="area" name="area" type="number" step="any" min="0.01" placeholder="e.g. 1000" value="{{ form_values.area }}" required class="form-input">
+                        </div>
+                    </div>
+
+                    <div class="live-ratio-bar no-print" aria-live="polite">
+                        <div class="live-ratio-item">
+                            <span>Dataset Avg Yield</span>
+                            <strong id="liveBenchMean">&mdash;</strong>
+                        </div>
+                        <div class="live-ratio-item">
+                            <span>Top Quartile (P75)</span>
+                            <strong id="liveBenchP75">&mdash;</strong>
+                        </div>
+                        <div class="live-ratio-item">
+                            <span>Typical Seasons</span>
+                            <strong id="liveBenchSeasons" style="font-family: var(--font-sans); font-size: 0.84rem;">&mdash;</strong>
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="notes">Field Note (optional)</label>
+                        <textarea id="notes" name="notes" maxlength="500" placeholder="e.g. Canal irrigated plot, comparing Kharif vs Rabi" class="form-input">{{ form_values.notes }}</textarea>
+                    </div>
+
+                    <div class="form-group" style="margin-bottom: 20px;">
+                        <label class="checkbox-row">
+                            <input type="checkbox" name="is_favorite" value="1">
+                            <span>Mark this forecast as a Favorite</span>
+                        </label>
+                    </div>
+
+                    <div style="display: flex; gap: 12px; flex-wrap: wrap;" class="no-print">
+                        <button type="submit" id="submitPredictBtn" class="btn btn-primary" {% if not artifacts_ready %}disabled{% endif %}>Predict Crop Yield</button>
+                        <a href="{% url 'predict' %}" class="btn btn-outline">Reset</a>
+                    </div>
+                </form>
+            </div>
+
+            <aside class="card card-accent">
+                <div class="card-title-row">
+                    <h2 style="font-size: 1.42rem;">Forecast Result</h2>
+                    {% if prediction %}
+                        <button type="button" onclick="window.print()" class="btn btn-outline btn-xs no-print">Print</button>
+                    {% endif %}
+                </div>
+
+                {% if prediction %}
+                    <div class="result-box">
+                        <div class="result-label">Predicted Yield ({{ prediction.district }}, {{ prediction.state }})</div>
+                        <div class="result-value">{{ prediction.yield|floatformat:2 }}</div>
+                        <div class="form-help">
+                            Tonnes per hectare
+                            {% if diagnostics.vs_mean_pct is not None %}
+                                &middot;
+                                {% if diagnostics.vs_mean_pct >= 0 %}
+                                    <strong style="color: var(--success-text);">+{{ diagnostics.vs_mean_pct|floatformat:1 }}% vs national mean</strong>
+                                {% else %}
+                                    <strong style="color: var(--danger);">{{ diagnostics.vs_mean_pct|floatformat:1 }}% vs national mean</strong>
+                                {% endif %}
+                            {% endif %}
+                        </div>
+                    </div>
+
+                    <div class="result-box gold">
+                        <div class="result-label">Estimated Total Production</div>
+                        <div class="result-value" style="font-size: 1.72rem;">{{ prediction.production|floatformat:2 }} Tonnes</div>
+                        <div class="form-help">Yield &times; {{ prediction.area|floatformat:2 }} hectares &middot; {{ prediction.model_name }}</div>
+                    </div>
+
+                    {% if diagnostics %}
+                    <div class="diag-grid">
+                        <div class="diag-chip">
+                            <div class="mini-stat-label">India Mean</div>
+                            <div class="diag-chip-val">{% if diagnostics.bench_mean is not None %}{{ diagnostics.bench_mean|floatformat:2 }} t/ha{% else %}&mdash;{% endif %}</div>
+                        </div>
+                        <div class="diag-chip">
+                            <div class="mini-stat-label">India P75</div>
+                            <div class="diag-chip-val">{% if diagnostics.bench_p75 is not None %}{{ diagnostics.bench_p75|floatformat:2 }} t/ha{% else %}&mdash;{% endif %}</div>
+                        </div>
+                        <div class="diag-chip {{ diagnostics.band_tone }}">
+                            <div class="mini-stat-label">Position</div>
+                            <div class="diag-chip-val" style="font-size: 0.78rem;">{{ diagnostics.band_label }}</div>
+                        </div>
+                    </div>
+
+                    <ul class="advisory-list">
+                        {% for tip in diagnostics.advisories %}
+                            <li>{{ tip }}</li>
+                        {% endfor %}
+                        {% if diagnostics.vs_user_avg_pct is not None %}
+                            <li>
+                                Compared to your own prior {{ prediction.crop }} forecasts:
+                                <strong>{% if diagnostics.vs_user_avg_pct >= 0 %}+{% endif %}{{ diagnostics.vs_user_avg_pct|floatformat:1 }}%</strong>.
+                            </li>
+                        {% endif %}
+                    </ul>
+                    {% endif %}
+
+                    <div class="revenue-box no-print" data-production="{{ prediction.production }}">
+                        <div class="revenue-box-title">Quick Gross Revenue Estimator</div>
+                        <label for="marketPrice" class="form-help" style="display: block; margin-bottom: 5px;">Enter your local mandi price per Tonne (&#8377; / Tonne):</label>
+                        <input id="marketPrice" type="number" step="any" min="0" placeholder="e.g. 22000" class="form-input" style="padding: 8px 11px;">
+                        <div id="revenueOutput" class="revenue-output">&mdash;</div>
+                    </div>
+
+                    <div class="no-print" style="margin-top: 18px; display: flex; gap: 10px; flex-wrap: wrap;">
+                        <a href="{% url 'compare' %}" class="btn btn-outline btn-sm">Compare Scenarios</a>
+                        <a href="{% url 'history' %}" class="btn btn-gold btn-sm">Open Ledger</a>
+                    </div>
+                {% else %}
+                    <div class="empty-state" style="padding: 26px 8px;">
+                        <svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="var(--brass)" stroke-width="1.5" stroke-linecap="round" style="margin-bottom: 10px; opacity: 0.85;">
+                            <path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 6-7"/>
+                        </svg>
+                        <p style="font-size: 0.9rem;">Pick a crop, state, and district (or tap a Quick Preset) to predict Tonnes / ha and compare against real 2014–2020 Indian averages.</p>
+                    </div>
+                {% endif %}
+            </aside>
+        </div>
+
+        {% if recent_predictions %}
+        <div class="card card-forest stack-sm">
+            <div class="card-title-row">
+                <h3 style="font-size: 1.32rem;">Your Recent Predictions</h3>
+                <a href="{% url 'history' %}" class="btn btn-outline btn-sm no-print">View Full History</a>
+            </div>
+            <div class="table-wrap">
+                <table class="classic-table">
+                    <thead>
+                        <tr><th>Crop</th><th>Location</th><th>Season</th><th>Year</th><th>Area (ha)</th><th>Yield (t/ha)</th><th>Est. Prod. (t)</th><th class="no-print">Tweak</th></tr>
+                    </thead>
+                    <tbody>
+                        {% for rec in recent_predictions %}
+                        <tr>
+                            <td>
+                                <strong>{% if rec.is_favorite %}&#9733; {% endif %}{{ rec.crop }}</strong>
+                                {% if rec.notes %}<div class="note-preview">{{ rec.notes }}</div>{% endif %}
+                            </td>
+                            <td>{% if rec.district %}{{ rec.district }}, {% endif %}{{ rec.state }}</td>
+                            <td>{{ rec.season }}</td>
+                            <td class="mono">{{ rec.crop_year }}</td>
+                            <td class="mono">{{ rec.area|floatformat:2 }}</td>
+                            <td class="mono" style="color: var(--success-text); font-weight: 700;">{{ rec.predicted_yield|floatformat:2 }}</td>
+                            <td class="mono">{{ rec.estimated_production|floatformat:2 }}</td>
+                            <td class="no-print"><a href="{% url 'predict' %}?duplicate={{ rec.pk }}" class="btn btn-outline btn-xs">Clone</a></td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+</section>
+
+{{ state_districts|json_script:"state-districts-data" }}
+{{ crop_benchmarks|json_script:"crop-benchmarks-data" }}
+
+<script>
+    (function () {
+        const stateDistricts = JSON.parse(document.getElementById("state-districts-data").textContent || "{}");
+        const cropBenchmarks = JSON.parse(document.getElementById("crop-benchmarks-data").textContent || "{}");
+
+        const cropEl = document.getElementById("crop");
+        const stateEl = document.getElementById("state");
+        const districtEl = document.getElementById("district");
+        const seasonEl = document.getElementById("season");
+        const yearEl = document.getElementById("crop_year");
+        const areaEl = document.getElementById("area");
+        const s1 = document.getElementById("step1");
+        const s2 = document.getElementById("step2");
+
+        function populateDistricts(stateName, targetDistrict) {
+            const list = stateDistricts[stateName] || [];
+            districtEl.innerHTML = "";
+            const placeholder = document.createElement("option");
+            placeholder.value = "";
+            placeholder.textContent = list.length ? "Select district" : "Select state first";
+            districtEl.appendChild(placeholder);
+
+            list.forEach(function (d) {
+                const opt = document.createElement("option");
+                opt.value = d;
+                opt.textContent = d;
+                districtEl.appendChild(opt);
+            });
+
+            if (targetDistrict) {
+                const match = Array.from(districtEl.options).find(function (opt) {
+                    return opt.value.trim().toLowerCase() === targetDistrict.trim().toLowerCase();
+                });
+                if (match) districtEl.value = match.value;
+            }
+        }
+
+        function updateLiveUI() {
+            const step1Done = cropEl.value && stateEl.value && districtEl.value;
+            const area = parseFloat(areaEl.value);
+            const year = parseInt(yearEl.value, 10);
+            const step2Done = seasonEl.value && year >= 1990 && year <= 2035 && area > 0;
+
+            if (s1) {
+                s1.classList.toggle("is-complete", Boolean(step1Done));
+                s1.classList.toggle("is-active", !step1Done);
+            }
+            if (s2) {
+                s2.classList.toggle("is-complete", Boolean(step2Done));
+                s2.classList.toggle("is-active", Boolean(step1Done) && !step2Done);
+            }
+
+            const bench = cropBenchmarks[cropEl.value];
+            document.getElementById("liveBenchMean").textContent = bench ? bench.mean.toFixed(2) + " t/ha" : "—";
+            document.getElementById("liveBenchP75").textContent = bench ? bench.p75.toFixed(2) + " t/ha" : "—";
+            document.getElementById("liveBenchSeasons").textContent = bench && bench.seasons ? bench.seasons.join(", ") : "—";
+        }
+
+        stateEl.addEventListener("change", function () {
+            populateDistricts(stateEl.value, "");
+            updateLiveUI();
+        });
+
+        [cropEl, districtEl, seasonEl, yearEl, areaEl].forEach(function (el) {
+            if (el) {
+                el.addEventListener("input", updateLiveUI);
+                el.addEventListener("change", updateLiveUI);
+            }
+        });
+
+        populateDistricts(stateEl.value, districtEl.dataset.initialDistrict || "");
+        updateLiveUI();
+
+        function selectMatchingOption(selectEl, targetText) {
+            if (!selectEl || !targetText) return;
+            const match = Array.from(selectEl.options).find(function (opt) {
+                return opt.value.trim().toLowerCase() === targetText.trim().toLowerCase();
+            });
+            if (match) selectEl.value = match.value;
+        }
+
+        document.querySelectorAll(".preset-chip").forEach(function (chip) {
+            chip.addEventListener("click", function () {
+                selectMatchingOption(cropEl, chip.dataset.crop);
+                selectMatchingOption(stateEl, chip.dataset.state);
+                populateDistricts(stateEl.value, chip.dataset.district);
+                selectMatchingOption(seasonEl, chip.dataset.season);
+                yearEl.value = chip.dataset.year;
+                areaEl.value = chip.dataset.area;
+                updateLiveUI();
+            });
+        });
+
+        const form = document.getElementById("predictForm");
+        const submitBtn = document.getElementById("submitPredictBtn");
+        if (form && submitBtn) {
+            form.addEventListener("submit", function () {
+                submitBtn.classList.add("is-loading");
+                submitBtn.innerHTML = '<span class="btn-spinner"></span> Forecasting...';
+            });
+        }
+
+        const priceInput = document.getElementById("marketPrice");
+        const revOut = document.getElementById("revenueOutput");
+        const revBox = document.querySelector(".revenue-box");
+        if (priceInput && revOut && revBox) {
+            const prod = parseFloat(revBox.dataset.production || "0");
+            priceInput.addEventListener("input", function () {
+                const price = parseFloat(priceInput.value);
+                revOut.textContent = (!isNaN(price) && price >= 0)
+                    ? "₹ " + (prod * price).toLocaleString("en-IN", { maximumFractionDigits: 0 })
+                    : "—";
+            });
+        }
+    })();
+</script>
+{% endblock %}
