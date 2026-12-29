@@ -1,61 +1,125 @@
 {% extends "predictor/base.html" %}
-{% load static %}
 {% block title %}Sign In | AgroPredict{% endblock %}
 
 {% block content %}
 <section class="auth-wrapper">
-    <div class="container" style="display: flex; justify-content: center;">
-        <div class="auth-shell reveal">
-            <div class="auth-aside-photo">
-                <img src="{% static 'predictor/images/hero-farm.png' %}" alt="Agriculture fields" class="hero-bg-media" onerror="this.style.display='none'">
-                <div class="hero-scrim"></div>
+    <div class="container">
+        <div class="auth-shell reveal is-visible">
+            <!-- Left Visual Showcase -->
+            <aside class="auth-aside-ui">
+                <div class="mesh-grid-bg"></div>
                 <div>
                     <span class="eyebrow">Welcome Back</span>
-                    <h2>Precision Agritech at Your Fingertips</h2>
-                    <p>Access your saved crop yield ledger, interactive Chart.js analytics, and scenario comparison tools.</p>
-                    <ul class="auth-list">
-                        <li>Private forecast history backed by MySQL</li>
-                        <li>One-click scenario duplication &amp; diagnostics</li>
-                        <li>Dark mode, CSV/JSON export &amp; print reports</li>
-                    </ul>
-                </div>
-                <div class="form-help" style="color: #b7c8be;">AgroPredict &middot; ML Crop Yield Platform</div>
-            </div>
+                    <h2>Precision forecasting for every Indian district.</h2>
+                    <p>Sign in with your username or email to access your saved crop forecasts, analytics dashboard, and side-by-side comparisons.</p>
 
+                    <div class="auth-feature-stack">
+                        <div class="auth-feature-tile">
+                            <span class="auth-feature-icon" aria-hidden="true">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                            </span>
+                            <div>
+                                <strong>Protected Accounts</strong>
+                                <span>Passwords are encrypted with one-way Django hashing.</span>
+                            </div>
+                        </div>
+                        <div class="auth-feature-tile">
+                            <span class="auth-feature-icon" aria-hidden="true">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m7 14 4-4 4 4 5-6"/></svg>
+                            </span>
+                            <div>
+                                <strong>Benchmarked in t/ha</strong>
+                                <span>Compare forecasts directly against national averages.</span>
+                            </div>
+                        </div>
+                        <div class="auth-feature-tile">
+                            <span class="auth-feature-icon" aria-hidden="true">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2M20 14h2M15 13v2M9 13v2"/></svg>
+                            </span>
+                            <div>
+                                <strong>24/7 AgroBot &amp; Help Desk</strong>
+                                <span>Instant crop guidance plus ticket support if you get stuck.</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="auth-aside-note">
+                    <strong>Quick tip:</strong> Not case-sensitive — both <code>Venu</code> and <code>venu@example.com</code> work in the same login box.
+                </div>
+            </aside>
+
+            <!-- Right Sign-In Form -->
             <div class="auth-body">
+                <span class="eyebrow" style="color:var(--brass-deep);">Member Access</span>
                 <h1>Sign In</h1>
-                <p class="auth-subtitle">Enter your account credentials to continue.</p>
+                <p class="auth-subtitle">Enter your username or email address and password to continue.</p>
 
                 {% if form.non_field_errors %}
-                <div class="alert alert-error" style="margin-bottom: 18px;">
-                    <span>{{ form.non_field_errors|join:" " }}</span>
+                <div class="form-error-banner" role="alert">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="flex-shrink:0; margin-top:2px;"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg>
+                    <div>{{ form.non_field_errors }}</div>
                 </div>
                 {% endif %}
 
-                <form method="post">
+                <form method="post" action="{% url 'login' %}" data-loading-label="Signing In...">
                     {% csrf_token %}
-                    {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+                    {% if next %}
+                        <input type="hidden" name="next" value="{{ next }}">
+                    {% endif %}
 
                     <div class="form-group">
-                        <label for="{{ form.username.id_for_label }}">Username</label>
+                        <label for="{{ form.username.id_for_label }}">{{ form.username.label }}</label>
                         {{ form.username }}
-                        {% for err in form.username.errors %}<span class="field-error">{{ err }}</span>{% endfor %}
+                        {% for err in form.username.errors %}
+                            <span class="field-error">{{ err }}</span>
+                        {% endfor %}
                     </div>
 
                     <div class="form-group">
                         <label for="{{ form.password.id_for_label }}">Password</label>
                         {{ form.password }}
-                        {% for err in form.password.errors %}<span class="field-error">{{ err }}</span>{% endfor %}
+                        {% for err in form.password.errors %}
+                            <span class="field-error">{{ err }}</span>
+                        {% endfor %}
                     </div>
 
-                    <button type="submit" class="btn btn-primary btn-block" style="margin-top: 8px;">Sign In to Workspace</button>
+                    <div class="auth-help-row">
+                        <span>Use <strong>Show</strong> to verify typos</span>
+                        <span class="auth-help-links">
+                            <a href="{% url 'support' %}#raise-ticket">Forgot password?</a>
+                            <span>&middot;</span>
+                            <button type="button" data-open-agrobot style="background:none; border:none; padding:0; font:inherit; color:var(--brass-deep); cursor:pointer; font-weight:600;">Ask AgroBot</button>
+                        </span>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary btn-block" data-loading-label="Signing In...">
+                        Sign In to AgroPredict
+                    </button>
                 </form>
 
+                <div class="auth-trust-row">
+                    <div class="auth-trust-pill">Username or Email</div>
+                    <div class="auth-trust-pill">Encrypted Login</div>
+                    <div class="auth-trust-pill">Instant Dashboard</div>
+                </div>
+
                 <p class="form-footer-note">
-                    New to AgroPredict? <a href="{% url 'register' %}"><strong>Create an account</strong></a>
+                    New to AgroPredict? <a href="{% url 'register' %}"><strong>Create a free account</strong></a>
                 </p>
             </div>
         </div>
     </div>
 </section>
+
+<script>
+    (function () {
+        document.querySelectorAll(".form-group").forEach(function (group) {
+            if (group.querySelector(".field-error")) {
+                const input = group.querySelector(".form-input");
+                if (input) input.classList.add("is-invalid");
+            }
+        });
+    })();
+</script>
 {% endblock %}

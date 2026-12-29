@@ -1,48 +1,124 @@
 import csv
 import json
+import logging
+import re
 from pathlib import Path
 
-import joblib
-import pandas as pd
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import login, logout, update_session_auth_hash
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
+from django.db import IntegrityError
 from django.db.models import Avg, Count, Q, Sum
 from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
-from .forms import LoginForm, ProfileUpdateForm, RegisterForm, StyledPasswordChangeForm
-from .models import PredictionRecord
+from .assistant import generate_reply
+from .forms import (
+    LoginForm,
+    ProfileUpdateForm,
+    RegisterForm,
+    StyledPasswordChangeForm,
+    SupportTicketForm,
+)
+from .models import PredictionRecord, SupportTicket
+
+logger = logging.getLogger(__name__)
 
 ARTIFACTS_DIR = Path(settings.BASE_DIR) / "artifacts"
 _MODEL = None
 _METADATA = None
+
+SUPPORT_FAQS = [
+    {
+        "category": "Account & Login",
+        "question": "Can I log in with my email address instead of my username?",
+        "answer": "Yes! The login box accepts either your username or your registered email address, and neither is case-sensitive. Use the eye icon inside the password field to check for typos.",
+    },
+    {
+        "category": "Account & Login",
+        "question": "I forgot my password. How do I reset it?",
+        "answer": "Submit a Help Desk ticket below with category 'Account & Login' using your registered email address. The admin can securely set a temporary password for you.",
+    },
+    {
+        "category": "Performance",
+        "question": "Why does the first page load sometimes take 30–60 seconds?",
+        "answer": "AgroPredict runs on Render's free cloud tier, which pauses after about 15 minutes of inactivity. Wait 30–60 seconds and refresh once—after waking up, pages respond normally.",
+    },
+    {
+        "category": "Predictions",
+        "question": "What unit are crop yield predictions reported in?",
+        "answer": "Yield is always predicted in Tonnes / Hectare (t/ha). Estimated Production is calculated automatically as Predicted Yield × Area (hectares).",
+    },
+    {
+        "category": "Predictions",
+        "question": "What if my crop or district isn't listed in the dropdown?",
+        "answer": "The model covers the districts and crops present in the 2014–2020 Indian agricultural dataset. Pick the nearest district in your state, or raise a 'Missing Crop / District' ticket below.",
+    },
+    {
+        "category": "Privacy & Data",
+        "question": "Can anyone else see my password or saved predictions?",
+        "answer": "No. Django hashes every password with one-way encryption so not even the admin can read it. Your prediction history is private to your account.",
+    },
+    {
+        "category": "Tools",
+        "question": "How do I download or compare my past predictions?",
+        "answer": "Open History to filter, star favorites, clone a scenario, or export CSV/JSON. Open Compare to evaluate two saved runs side-by-side.",
+    },
+]
 
 
 def _fmt_num(val):
     return str(int(val)) if float(val).is_integer() else f"{val:.2f}".rstrip("0").rstrip(".")
 
 
-def load_artifacts():
-    global _MODEL, _METADATA
-    model_path = ARTIFACTS_DIR / "best_model.joblib"
+def _db_label():
+    engine = settings.DATABASES["default"]["ENGINE"].split(".")[-1].lower()
+    if "postgres" in engine:
+        return "PostgreSQL"
+    if "mysql" in engine:
+        return "MySQL"
+    if "sqlite" in engine:
+        return "SQLite"
+    return engine.upper()
+
+
+def load_metadata():
+    """Lightweight JSON-only loader (never imports pandas/scikit-learn)."""
+    global _METADATA
     meta_path = ARTIFACTS_DIR / "metadata.json"
-
-    if not model_path.exists() or not meta_path.exists():
-        return None, None
-
-    if _MODEL is None:
-        _MODEL = joblib.load(model_path)
-
+    if not meta_path.exists():
+        return None
     if _METADATA is None:
         with open(meta_path, "r", encoding="utf-8") as f:
             _METADATA = json.load(f)
+    return _METADATA
 
-    return _MODEL, _METADATA
+
+def load_model():
+    """Lazy-loads joblib and best_model.joblib only when running a prediction."""
+    global _MODEL
+    model_path = ARTIFACTS_DIR / "best_model.joblib"
+    if not model_path.exists():
+        return None
+    if _MODEL is None:
+        import joblib
+
+        _MODEL = joblib.load(model_path)
+    return _MODEL
+
+
+def model_files_exist():
+    return (ARTIFACTS_DIR / "best_model.joblib").exists() and (
+        ARTIFACTS_DIR / "metadata.json"
+    ).exists()
+
+
+def health_check_view(request):
+    return JsonResponse({"status": "ok", "service": "AgroPredict"})
 
 
 def _apply_history_filters(records, request):
@@ -148,8 +224,8 @@ def _build_benchmark_diagnostics(predicted_yield, crop, season, metadata, user_c
 
 
 def home(request):
-    model, metadata = load_artifacts()
-    artifacts_ready = model is not None and metadata is not None
+    metadata = load_metadata()
+    artifacts_ready = model_files_exist() and metadata is not None
     categories = metadata.get("categories", {}) if metadata else {}
     metrics = metadata.get("metrics", []) if metadata else []
     best_model = metadata.get("best_model") if metadata else None
@@ -204,7 +280,7 @@ def home(request):
 
 
 def api_stats_view(request):
-    _, metadata = load_artifacts()
+    metadata = load_metadata()
     categories = metadata.get("categories", {}) if metadata else {}
     metrics = metadata.get("metrics", []) if metadata else []
     best_model = metadata.get("best_model") if metadata else None
@@ -212,7 +288,7 @@ def api_stats_view(request):
 
     payload = {
         "platform": "AgroPredict",
-        "database_engine": settings.DATABASES["default"]["ENGINE"].split(".")[-1].upper(),
+        "database_engine": _db_label(),
         "dataset": metadata.get("dataset_name") if metadata else None,
         "dataset_rows": metadata.get("rows_total") if metadata else None,
         "year_range": f"{metadata.get('year_min')}–{metadata.get('year_max')}" if metadata else None,
@@ -230,6 +306,36 @@ def api_stats_view(request):
     return JsonResponse(payload)
 
 
+@require_POST
+def assistant_chat_view(request):
+    message = ""
+    if request.content_type and "application/json" in request.content_type:
+        try:
+            body = json.loads(request.body.decode("utf-8"))
+            message = str(body.get("message", ""))
+        except (ValueError, UnicodeDecodeError):
+            return JsonResponse({"error": "Invalid JSON payload."}, status=400)
+    else:
+        message = str(request.POST.get("message", ""))
+
+    message = message.strip()[:500]
+    if not message:
+        return JsonResponse({"error": "Please enter a message."}, status=400)
+
+    metadata = load_metadata()
+    recent_preds = None
+    if request.user.is_authenticated:
+        recent_preds = list(PredictionRecord.objects.filter(user=request.user)[:5])
+
+    result = generate_reply(
+        message=message,
+        user=request.user,
+        metadata=metadata,
+        recent_predictions=recent_preds,
+    )
+    return JsonResponse(result)
+
+
 def register_view(request):
     if request.user.is_authenticated:
         return redirect("dashboard")
@@ -237,13 +343,20 @@ def register_view(request):
     if request.method == "POST":
         form = RegisterForm(request.POST)
         if form.is_valid():
-            user = form.save()
-            login(request, user)
-            messages.success(
-                request,
-                f"Welcome, {user.first_name or user.username}. Your account is active in MySQL.",
-            )
-            return redirect("dashboard")
+            try:
+                user = form.save()
+            except IntegrityError:
+                form.add_error(
+                    None,
+                    "An account with that username or email already exists. Please sign in or try another.",
+                )
+            else:
+                login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+                messages.success(
+                    request,
+                    f"Welcome, {user.first_name or user.username}! Your AgroPredict account is ready.",
+                )
+                return redirect("dashboard")
     else:
         form = RegisterForm()
 
@@ -260,8 +373,8 @@ def login_view(request):
         form = LoginForm(request, data=request.POST)
         if form.is_valid():
             user = form.get_user()
-            login(request, user)
-            messages.success(request, f"Welcome back, {user.first_name or user.username}.")
+            login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+            messages.success(request, f"Welcome back, {user.first_name or user.username}!")
             if next_url and url_has_allowed_host_and_scheme(
                 next_url,
                 allowed_hosts={request.get_host()},
@@ -284,8 +397,8 @@ def logout_view(request):
 
 @login_required
 def dashboard_view(request):
-    model, metadata = load_artifacts()
-    artifacts_ready = model is not None and metadata is not None
+    metadata = load_metadata()
+    artifacts_ready = model_files_exist() and metadata is not None
     metrics = metadata.get("metrics", []) if metadata else []
     best_model = metadata.get("best_model") if metadata else None
     best_r2 = next((r.get("r2") for r in metrics if r.get("model") == best_model), None)
@@ -354,15 +467,21 @@ def dashboard_view(request):
         "chart_season_counts": chart_season_counts,
         "chart_trend_labels": chart_trend_labels,
         "chart_trend_values": chart_trend_values,
-        "db_engine": settings.DATABASES["default"]["ENGINE"].split(".")[-1].upper(),
+        "db_engine": _db_label(),
+        "open_tickets_count": SupportTicket.objects.filter(
+            Q(user=request.user)
+            | (Q(email__iexact=request.user.email) if request.user.email else Q(pk__in=[]))
+        )
+        .exclude(status__in=("resolved", "closed"))
+        .count(),
     }
     return render(request, "predictor/dashboard.html", context)
 
 
 @login_required
 def predict_view(request):
-    model, metadata = load_artifacts()
-    artifacts_ready = model is not None and metadata is not None
+    metadata = load_metadata()
+    artifacts_ready = model_files_exist() and metadata is not None
     categories = metadata.get("categories", {}) if metadata else {}
     state_districts = metadata.get("state_districts", {}) if metadata else {}
     crop_benchmarks = metadata.get("crop_benchmarks", {}) if metadata else {}
@@ -429,71 +548,84 @@ def predict_view(request):
                 elif area <= 0:
                     error = "Area must be greater than 0 hectares."
                 else:
-                    user_crop_avg = (
-                        PredictionRecord.objects.filter(user=request.user, crop=form_values["crop"])
-                        .aggregate(avg=Avg("predicted_yield"))["avg"]
-                    )
+                    try:
+                        import pandas as pd
 
-                    input_df = pd.DataFrame(
-                        [
-                            {
-                                "State": form_values["state"],
-                                "District": form_values["district"],
-                                "Crop": form_values["crop"],
-                                "Season": form_values["season"],
-                                "Crop_State": f"{form_values['crop']}|{form_values['state']}",
-                                "Crop_District": f"{form_values['crop']}|{form_values['district']}",
-                                "Crop_Year": crop_year,
-                                "Area": area,
-                            }
-                        ]
-                    )
+                        model = load_model()
+                        if model is None:
+                            raise FileNotFoundError("best_model.joblib missing")
 
-                    predicted_yield = max(0.0, float(model.predict(input_df)[0]))
-                    estimated_production = predicted_yield * area
-                    model_name = metadata.get("best_model", "ExtraTrees")
+                        user_crop_avg = (
+                            PredictionRecord.objects.filter(
+                                user=request.user, crop=form_values["crop"]
+                            ).aggregate(avg=Avg("predicted_yield"))["avg"]
+                        )
 
-                    saved = PredictionRecord.objects.create(
-                        user=request.user,
-                        crop=form_values["crop"],
-                        crop_year=crop_year,
-                        season=form_values["season"],
-                        state=form_values["state"],
-                        district=form_values["district"],
-                        area=area,
-                        annual_rainfall=0.0,
-                        fertilizer=0.0,
-                        pesticide=0.0,
-                        predicted_yield=predicted_yield,
-                        estimated_production=estimated_production,
-                        model_name=model_name,
-                        notes=form_values["notes"],
-                        is_favorite=is_favorite,
-                    )
+                        input_df = pd.DataFrame(
+                            [
+                                {
+                                    "State": form_values["state"],
+                                    "District": form_values["district"],
+                                    "Crop": form_values["crop"],
+                                    "Season": form_values["season"],
+                                    "Crop_State": f"{form_values['crop']}|{form_values['state']}",
+                                    "Crop_District": f"{form_values['crop']}|{form_values['district']}",
+                                    "Crop_Year": crop_year,
+                                    "Area": area,
+                                }
+                            ]
+                        )
 
-                    diagnostics = _build_benchmark_diagnostics(
-                        predicted_yield,
-                        form_values["crop"],
-                        form_values["season"],
-                        metadata,
-                        user_crop_avg,
-                    )
+                        predicted_yield = max(0.0, float(model.predict(input_df)[0]))
+                        estimated_production = predicted_yield * area
+                        model_name = metadata.get("best_model", "ExtraTrees")
 
-                    prediction = {
-                        "id": saved.pk,
-                        "yield": predicted_yield,
-                        "production": estimated_production,
-                        "crop": form_values["crop"],
-                        "state": form_values["state"],
-                        "district": form_values["district"],
-                        "season": form_values["season"],
-                        "crop_year": crop_year,
-                        "area": area,
-                        "model_name": model_name,
-                        "notes": form_values["notes"],
-                        "is_favorite": saved.is_favorite,
-                    }
-                    messages.success(request, "Forecast generated, benchmarked, and saved to MySQL.")
+                        saved = PredictionRecord.objects.create(
+                            user=request.user,
+                            crop=form_values["crop"],
+                            crop_year=crop_year,
+                            season=form_values["season"],
+                            state=form_values["state"],
+                            district=form_values["district"],
+                            area=area,
+                            annual_rainfall=0.0,
+                            fertilizer=0.0,
+                            pesticide=0.0,
+                            predicted_yield=predicted_yield,
+                            estimated_production=estimated_production,
+                            model_name=model_name,
+                            notes=form_values["notes"],
+                            is_favorite=is_favorite,
+                        )
+
+                        diagnostics = _build_benchmark_diagnostics(
+                            predicted_yield,
+                            form_values["crop"],
+                            form_values["season"],
+                            metadata,
+                            user_crop_avg,
+                        )
+
+                        prediction = {
+                            "id": saved.pk,
+                            "yield": predicted_yield,
+                            "production": estimated_production,
+                            "crop": form_values["crop"],
+                            "state": form_values["state"],
+                            "district": form_values["district"],
+                            "season": form_values["season"],
+                            "crop_year": crop_year,
+                            "area": area,
+                            "model_name": model_name,
+                            "notes": form_values["notes"],
+                            "is_favorite": saved.is_favorite,
+                        }
+                        messages.success(
+                            request, "Forecast generated, benchmarked, and saved to your account."
+                        )
+                    except Exception:
+                        logger.exception("Prediction failed")
+                        error = "Could not run the prediction right now. Please try again in a moment or contact Support."
 
     context = {
         "artifacts_ready": artifacts_ready,
@@ -513,6 +645,82 @@ def predict_view(request):
         "recent_predictions": PredictionRecord.objects.filter(user=request.user)[:5],
     }
     return render(request, "predictor/predict.html", context)
+
+
+def support_view(request):
+    initial = {}
+    if request.user.is_authenticated:
+        full_name = f"{request.user.first_name} {request.user.last_name}".strip()
+        initial = {
+            "name": full_name or request.user.username,
+            "email": request.user.email or "",
+        }
+
+    ticket_form = SupportTicketForm(initial=initial)
+    created_ticket = None
+
+    if request.method == "POST":
+        ticket_form = SupportTicketForm(request.POST)
+        if ticket_form.is_valid():
+            ticket = ticket_form.save(commit=False)
+            if request.user.is_authenticated:
+                ticket.user = request.user
+            ticket.email = ticket.email.strip().lower()
+            ticket.save()
+            created_ticket = ticket
+            messages.success(
+                request,
+                f"Support ticket {ticket.ticket_code} submitted! Check back here anytime for updates.",
+            )
+            ticket_form = SupportTicketForm(initial=initial)
+
+    faq_query = request.GET.get("faq", "").strip()
+    filtered_faqs = SUPPORT_FAQS
+    if faq_query:
+        ql = faq_query.lower()
+        filtered_faqs = [
+            item
+            for item in SUPPORT_FAQS
+            if ql in item["question"].lower()
+            or ql in item["answer"].lower()
+            or ql in item["category"].lower()
+        ]
+
+    tracked_ticket = None
+    track_error = None
+    track_code = request.GET.get("track_code", "").strip().upper()
+    track_email = request.GET.get("track_email", "").strip().lower()
+
+    if track_code or track_email:
+        match = re.match(r"^(?:AG-)?0*(\d+)$", track_code)
+        if not match or not track_email:
+            track_error = "Enter both a valid ticket code (e.g., AG-0001) and the email used to submit it."
+        else:
+            tracked_ticket = SupportTicket.objects.filter(
+                pk=int(match.group(1)), email__iexact=track_email
+            ).first()
+            if not tracked_ticket:
+                track_error = "No ticket matched that code and email address."
+
+    my_tickets = []
+    if request.user.is_authenticated:
+        query = Q(user=request.user)
+        if request.user.email:
+            query |= Q(email__iexact=request.user.email)
+        my_tickets = SupportTicket.objects.filter(query).distinct()[:15]
+
+    context = {
+        "ticket_form": ticket_form,
+        "created_ticket": created_ticket,
+        "my_tickets": my_tickets,
+        "tracked_ticket": tracked_ticket,
+        "track_error": track_error,
+        "track_code": track_code,
+        "track_email": track_email,
+        "faqs": filtered_faqs,
+        "faq_query": faq_query,
+    }
+    return render(request, "predictor/support.html", context)
 
 
 @login_required
@@ -626,7 +834,7 @@ def toggle_favorite_view(request, pk):
 def delete_prediction_view(request, pk):
     record = get_object_or_404(PredictionRecord, pk=pk, user=request.user)
     record.delete()
-    messages.info(request, "Prediction record deleted from database.")
+    messages.info(request, "Prediction record deleted from your history.")
     return redirect("history")
 
 
@@ -725,7 +933,7 @@ def profile_view(request):
         "password_form": password_form,
         "total_count": records.count(),
         "favorites_count": records.filter(is_favorite=True).count(),
-        "db_engine": settings.DATABASES["default"]["ENGINE"].split(".")[-1].upper(),
+        "db_engine": _db_label(),
     }
     return render(request, "predictor/profile.html", context)
 

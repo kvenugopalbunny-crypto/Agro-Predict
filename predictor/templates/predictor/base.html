@@ -4,6 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token }}">
     <title>{% block title %}AgroPredict | Crop Yield Intelligence{% endblock %}</title>
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='24' fill='%23153526'/%3E%3Ctext x='50' y='69' font-size='56' text-anchor='middle' fill='%23e0c482' font-family='Georgia,serif'%3EA%3C/text%3E%3C/svg%3E">
     <script>
@@ -17,6 +18,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Playfair+Display:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{% static 'predictor/css/style.css' %}">
+    <link rel="stylesheet" href="{% static 'predictor/css/upgrade.css' %}">
 </head>
 <body>
     <header class="navbar">
@@ -51,6 +53,7 @@
                     <a href="{% url 'predict' %}" class="nav-link {% if request.resolver_match.url_name == 'predict' %}active{% endif %}">Predict</a>
                     <a href="{% url 'history' %}" class="nav-link {% if request.resolver_match.url_name == 'history' %}active{% endif %}">History</a>
                     <a href="{% url 'compare' %}" class="nav-link {% if request.resolver_match.url_name == 'compare' %}active{% endif %}">Compare</a>
+                    <a href="{% url 'support' %}" class="nav-link {% if request.resolver_match.url_name == 'support' %}active{% endif %}">Support</a>
                     <a href="{% url 'profile' %}" class="nav-user {% if request.resolver_match.url_name == 'profile' %}active{% endif %}">{{ user.first_name|default:user.username }}</a>
                     <form method="post" action="{% url 'logout' %}" class="inline-form">
                         {% csrf_token %}
@@ -58,6 +61,7 @@
                     </form>
                 {% else %}
                     <a href="{% url 'home' %}#benchmarks" class="nav-link">Benchmarks</a>
+                    <a href="{% url 'support' %}" class="nav-link {% if request.resolver_match.url_name == 'support' %}active{% endif %}">Support</a>
                     <a href="{% url 'login' %}" class="nav-link {% if request.resolver_match.url_name == 'login' %}active{% endif %}">Login</a>
                     <a href="{% url 'register' %}" class="btn btn-gold btn-sm {% if request.resolver_match.url_name == 'register' %}is-active{% endif %}">Register</a>
                 {% endif %}
@@ -82,9 +86,45 @@
     </main>
 
     <footer class="site-footer">
-        <div class="container footer-inner">
-            <span>AgroPredict &mdash; Precision Crop Yield Intelligence</span>
-            <span>Python &middot; Scikit-Learn &middot; XGBoost &middot; Django &middot; MySQL</span>
+        <div class="container">
+            <div class="footer-grid">
+                <div>
+                    <div class="footer-brand-title">AgroPredict</div>
+                    <p class="footer-desc">
+                        District-level crop yield forecasting built with Python, Scikit-Learn, and Django.
+                        Benchmarked on historical Indian agricultural data in Tonnes per Hectare (t/ha).
+                    </p>
+                </div>
+                <div class="footer-col">
+                    <h4>Platform</h4>
+                    <ul class="footer-links">
+                        <li><a href="{% url 'home' %}">Home &amp; Overview</a></li>
+                        {% if user.is_authenticated %}
+                            <li><a href="{% url 'dashboard' %}">Analytics Dashboard</a></li>
+                            <li><a href="{% url 'predict' %}">Run Yield Prediction</a></li>
+                            <li><a href="{% url 'history' %}">Saved History</a></li>
+                            <li><a href="{% url 'compare' %}">Compare Scenarios</a></li>
+                        {% else %}
+                            <li><a href="{% url 'login' %}">Sign In</a></li>
+                            <li><a href="{% url 'register' %}">Create Account</a></li>
+                        {% endif %}
+                    </ul>
+                </div>
+                <div class="footer-col">
+                    <h4>Help &amp; Resources</h4>
+                    <ul class="footer-links">
+                        <li><button type="button" data-open-agrobot>Ask AgroBot Assistant</button></li>
+                        <li><a href="{% url 'support' %}">Customer Support Desk</a></li>
+                        <li><a href="{% url 'support' %}#faq-section">Searchable FAQs</a></li>
+                        <li><a href="{% url 'support' %}#track-ticket">Track a Ticket</a></li>
+                        <li><a href="{% url 'api_stats' %}">Live Stats API</a></li>
+                    </ul>
+                </div>
+            </div>
+            <div class="footer-bottom">
+                <span>&copy; 2026 AgroPredict &mdash; Precision Crop Yield Intelligence</span>
+                <span>Python &middot; Scikit-Learn &middot; Django &middot; Cloud Ready</span>
+            </div>
         </div>
     </footer>
 
@@ -107,6 +147,8 @@
                 <li><a class="cmd-item" href="{% url 'login' %}"><span>Sign In</span><small>/login/</small></a></li>
                 <li><a class="cmd-item" href="{% url 'register' %}"><span>Create Account</span><small>/register/</small></a></li>
                 {% endif %}
+                <li><a class="cmd-item" href="{% url 'support' %}"><span>Customer Support &amp; Help Desk</span><small>/support/</small></a></li>
+                <li><button type="button" class="cmd-item" data-cmd-action="agrobot"><span>Ask AgroBot AI Assistant</span><small>chat</small></button></li>
                 <li><button type="button" class="cmd-item" data-cmd-action="theme"><span>Toggle Light / Dark Theme</span><small>theme</small></button></li>
             </ul>
             <div class="cmd-foot">
@@ -128,7 +170,58 @@
         </div>
     </div>
 
+    <!-- Floating Back-to-Top & AgroBot AI Assistant -->
     <button type="button" id="scrollTopBtn" class="scroll-top-btn" title="Back to top" aria-label="Back to top">&uarr;</button>
+
+    <button type="button" id="agrobotFab" class="agrobot-fab" aria-label="Open AgroBot AI Assistant" aria-expanded="false">
+        <span class="agrobot-fab-icon" aria-hidden="true">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 8V4H8"/>
+                <rect width="16" height="12" x="4" y="8" rx="2"/>
+                <path d="M2 14h2M20 14h2M15 13v2M9 13v2"/>
+            </svg>
+        </span>
+        <span class="agrobot-fab-label">Ask AgroBot</span>
+        <span class="agrobot-fab-dot" aria-hidden="true"></span>
+    </button>
+
+    <section id="agrobotPanel" class="agrobot-panel" role="dialog" aria-label="AgroBot AI Assistant" aria-hidden="true">
+        <div class="agrobot-head">
+            <div class="agrobot-head-left">
+                <div class="agrobot-avatar" aria-hidden="true">
+                    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M12 8V4H8"/>
+                        <rect width="16" height="12" x="4" y="8" rx="2"/>
+                        <path d="M2 14h2M20 14h2M15 13v2M9 13v2"/>
+                    </svg>
+                </div>
+                <div>
+                    <div class="agrobot-title">AgroBot</div>
+                    <div class="agrobot-status">AI Crop &amp; Help Assistant</div>
+                </div>
+            </div>
+            <div class="agrobot-head-actions">
+                <button type="button" id="agrobotClear" class="agrobot-icon-btn" title="Clear chat" aria-label="Clear chat">&#8635;</button>
+                <button type="button" id="agrobotClose" class="agrobot-icon-btn" title="Close chat" aria-label="Close chat">&times;</button>
+            </div>
+        </div>
+
+        <div id="agrobotMessages" class="agrobot-messages" aria-live="polite"></div>
+        <div id="agrobotChips" class="agro-chips"></div>
+
+        <form id="agrobotForm" class="agrobot-form" data-endpoint="{% url 'assistant_chat' %}">
+            <input type="text" id="agrobotInput" class="agrobot-input" placeholder="Ask about crops, seasons, login..." maxlength="500" autocomplete="off">
+            <button type="submit" id="agrobotSend" class="agrobot-send" aria-label="Send message">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="m22 2-7 20-4-9-9-4Z"/>
+                    <path d="M22 2 11 13"/>
+                </svg>
+            </button>
+        </form>
+        <div class="agrobot-foot-link">
+            Need a human reply? <a href="{% url 'support' %}">Open Help Desk &rarr;</a>
+        </div>
+    </section>
 
     <script>
         (function () {
@@ -153,11 +246,19 @@
             syncThemeIcon();
             if (themeBtn) themeBtn.addEventListener("click", toggleTheme);
 
-            /* Mobile Drawer */
+            /* Mobile Drawer + Outside Click Close */
             const navToggle = document.getElementById("navToggle");
             const navLinks = document.getElementById("navLinks");
             if (navToggle && navLinks) {
-                navToggle.addEventListener("click", function () { navLinks.classList.toggle("is-open"); });
+                navToggle.addEventListener("click", function (e) {
+                    e.stopPropagation();
+                    navLinks.classList.toggle("is-open");
+                });
+                document.addEventListener("click", function (e) {
+                    if (navLinks.classList.contains("is-open") && !navLinks.contains(e.target) && !navToggle.contains(e.target)) {
+                        navLinks.classList.remove("is-open");
+                    }
+                });
             }
 
             /* Scroll Progress Bar & Back-to-Top */
@@ -223,13 +324,176 @@
                     else if (e.key === "Enter" && list[cmdIndex]) { e.preventDefault(); list[cmdIndex].click(); closeCmd(); }
                 });
             }
+
+            /* AgroBot AI Assistant Drawer */
+            const fab = document.getElementById("agrobotFab");
+            const panel = document.getElementById("agrobotPanel");
+            const closeBtn = document.getElementById("agrobotClose");
+            const clearBtn = document.getElementById("agrobotClear");
+            const msgBox = document.getElementById("agrobotMessages");
+            const chipsBox = document.getElementById("agrobotChips");
+            const chatForm = document.getElementById("agrobotForm");
+            const chatInput = document.getElementById("agrobotInput");
+            const chatSend = document.getElementById("agrobotSend");
+
+            const INITIAL_CHIPS = [
+                "Benchmark Rice yield",
+                "Which season is Kharif?",
+                "Check my latest prediction",
+                "Login or account help"
+            ];
+
+            function getCsrfToken() {
+                const meta = document.querySelector('meta[name="csrf-token"]');
+                if (meta && meta.content && meta.content !== "NOTPROVIDED") return meta.content;
+                const m = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
+                return m ? decodeURIComponent(m[1]) : "";
+            }
+
+            function appendMsg(role, text, label) {
+                const wrap = document.createElement("div");
+                wrap.className = "agro-msg " + (role === "user" ? "agro-msg-user" : "agro-msg-bot");
+                const bubble = document.createElement("div");
+                bubble.className = "agro-bubble";
+                bubble.textContent = text;
+                wrap.appendChild(bubble);
+                if (label) {
+                    const meta = document.createElement("div");
+                    meta.className = "agro-meta";
+                    meta.textContent = label;
+                    wrap.appendChild(meta);
+                }
+                msgBox.appendChild(wrap);
+                msgBox.scrollTop = msgBox.scrollHeight;
+            }
+
+            function renderChips(chips) {
+                chipsBox.innerHTML = "";
+                (chips || []).slice(0, 4).forEach(function (label) {
+                    const btn = document.createElement("button");
+                    btn.type = "button";
+                    btn.className = "agro-chip";
+                    btn.textContent = label;
+                    btn.addEventListener("click", function () {
+                        if (label === "Open Support Desk") {
+                            window.location.href = "{% url 'support' %}";
+                            return;
+                        }
+                        sendAgroMessage(label);
+                    });
+                    chipsBox.appendChild(btn);
+                });
+            }
+
+            function resetAgroChat() {
+                msgBox.innerHTML = "";
+                appendMsg(
+                    "bot",
+                    "Hi! I'm AgroBot. Ask me about Indian crop benchmarks (t/ha), Kharif/Rabi seasons, districts, your saved predictions, or login & help desk support.",
+                    "AgroBot"
+                );
+                renderChips(INITIAL_CHIPS);
+            }
+
+            function openAgroBot() {
+                if (!panel) return;
+                panel.classList.add("is-open");
+                panel.setAttribute("aria-hidden", "false");
+                if (fab) {
+                    fab.classList.add("is-hidden");
+                    fab.setAttribute("aria-expanded", "true");
+                }
+                setTimeout(function () { if (chatInput) chatInput.focus(); }, 60);
+            }
+
+            function closeAgroBot() {
+                if (!panel) return;
+                panel.classList.remove("is-open");
+                panel.setAttribute("aria-hidden", "true");
+                if (fab) {
+                    fab.classList.remove("is-hidden");
+                    fab.setAttribute("aria-expanded", "false");
+                }
+            }
+
+            async function sendAgroMessage(rawText) {
+                const text = (rawText || "").trim();
+                if (!text || !chatForm) return;
+                appendMsg("user", text, "You");
+                chatInput.value = "";
+                chatSend.disabled = true;
+
+                const typingWrap = document.createElement("div");
+                typingWrap.className = "agro-msg agro-msg-bot";
+                const typingBubble = document.createElement("div");
+                typingBubble.className = "agro-bubble agro-typing";
+                typingBubble.innerHTML = "<span></span><span></span><span></span>";
+                typingWrap.appendChild(typingBubble);
+                msgBox.appendChild(typingWrap);
+                msgBox.scrollTop = msgBox.scrollHeight;
+
+                try {
+                    const res = await fetch(chatForm.getAttribute("data-endpoint"), {
+                        method: "POST",
+                        headers: {
+                            "Content-Type": "application/json",
+                            "X-CSRFToken": getCsrfToken()
+                        },
+                        body: JSON.stringify({ message: text })
+                    });
+                    typingWrap.remove();
+                    if (!res.ok) throw new Error("HTTP " + res.status);
+                    const data = await res.json();
+                    appendMsg("bot", data.reply || "I'm ready whenever you want to ask another question.", data.source || "AgroBot");
+                    renderChips(data.suggestions || INITIAL_CHIPS);
+                } catch (err) {
+                    typingWrap.remove();
+                    appendMsg(
+                        "bot",
+                        "I couldn't reach the server right now (it may be waking up from sleep). Please wait a few seconds and try again, or open Support.",
+                        "AgroBot"
+                    );
+                    renderChips(["Benchmark Rice yield", "Open Support Desk"]);
+                } finally {
+                    chatSend.disabled = false;
+                    if (chatInput) chatInput.focus();
+                }
+            }
+
+            if (msgBox && chipsBox) resetAgroChat();
+            if (fab) fab.addEventListener("click", openAgroBot);
+            if (closeBtn) closeBtn.addEventListener("click", closeAgroBot);
+            if (clearBtn) clearBtn.addEventListener("click", resetAgroChat);
+            if (chatForm) {
+                chatForm.addEventListener("submit", function (e) {
+                    e.preventDefault();
+                    sendAgroMessage(chatInput.value);
+                });
+            }
+
             document.addEventListener("click", function (e) {
-                const action = e.target.closest("[data-cmd-action='theme']");
-                if (action) { toggleTheme(); closeCmd(); }
+                if (e.target.closest("[data-cmd-action='theme']")) { toggleTheme(); closeCmd(); }
+                if (e.target.closest("[data-cmd-action='agrobot']")) { closeCmd(); openAgroBot(); }
+                if (e.target.closest("[data-open-agrobot]")) { openAgroBot(); }
             });
 
-            /* Password Toggle */
+            /* Anti-double-submit spinner on forms marked data-loading-label */
+            document.addEventListener("submit", function (e) {
+                const form = e.target;
+                if (!form || !form.matches("form[data-loading-label]")) return;
+                const btn = e.submitter || form.querySelector('button[type="submit"]');
+                if (!btn || btn.classList.contains("is-loading")) return;
+                const label = btn.getAttribute("data-loading-label") || form.getAttribute("data-loading-label");
+                setTimeout(function () {
+                    btn.classList.add("is-loading");
+                    btn.disabled = true;
+                    btn.innerHTML = '<span class="btn-spinner" aria-hidden="true"></span><span>' + label + '</span>';
+                }, 0);
+            });
+
+            /* Password Show/Hide Toggle */
             document.querySelectorAll('input[type="password"]').forEach(function (input) {
+                if (input.closest(".password-wrap")) return;
                 const wrap = document.createElement("div");
                 wrap.className = "password-wrap";
                 input.parentNode.insertBefore(wrap, input);
@@ -237,18 +501,20 @@
                 const btn = document.createElement("button");
                 btn.type = "button";
                 btn.className = "pwd-toggle";
+                btn.setAttribute("aria-label", "Show password");
                 btn.textContent = "Show";
                 btn.addEventListener("click", function () {
                     const hidden = input.type === "password";
                     input.type = hidden ? "text" : "password";
                     btn.textContent = hidden ? "Hide" : "Show";
+                    btn.setAttribute("aria-label", hidden ? "Hide password" : "Show password");
                 });
                 wrap.appendChild(btn);
             });
 
             /* Ripple + Spotlight Mouse Tracking */
             document.addEventListener("pointerdown", function (event) {
-                const el = event.target.closest(".btn, .nav-link, .tab-btn, .preset-chip");
+                const el = event.target.closest(".btn, .nav-link, .tab-btn, .preset-chip, .agro-chip");
                 if (!el || el.disabled) return;
                 const rect = el.getBoundingClientRect();
                 const size = Math.max(rect.width, rect.height);
@@ -272,9 +538,9 @@
 
             /* Alerts & Tabs */
             document.addEventListener("click", function (event) {
-                const closeBtn = event.target.closest(".alert-close");
-                if (closeBtn) {
-                    const alert = closeBtn.closest(".alert");
+                const closeAlert = event.target.closest(".alert-close");
+                if (closeAlert) {
+                    const alert = closeAlert.closest(".alert");
                     alert.classList.add("is-leaving");
                     setTimeout(function () { alert.remove(); }, 350);
                     return;
@@ -326,6 +592,8 @@
                 } else if (e.key === "Escape") {
                     closeCmd();
                     closeModal();
+                    closeAgroBot();
+                    if (navLinks) navLinks.classList.remove("is-open");
                 }
             });
 

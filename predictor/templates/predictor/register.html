@@ -3,91 +3,207 @@
 
 {% block content %}
 <section class="auth-wrapper">
-    <div class="container" style="display: flex; justify-content: center;">
-        <div class="auth-shell reveal">
-            <div class="auth-aside-ui">
+    <div class="container">
+        <div class="auth-shell reveal is-visible">
+            <!-- Left Visual Showcase -->
+            <aside class="auth-aside-ui">
                 <div class="mesh-grid-bg"></div>
                 <div>
-                    <span class="eyebrow">Get Started</span>
-                    <h2>Build Smarter Harvest Decisions</h2>
-                    <p>Create your workspace to forecast yields, track scenarios, and export analytical reports anytime.</p>
+                    <span class="eyebrow">Free Registration</span>
+                    <h2>Start predicting yields in under a minute.</h2>
+                    <p>Create your personal AgroPredict workspace to save forecasts, export CSV/JSON reports, and track support tickets.</p>
 
                     <div class="auth-feature-stack">
                         <div class="auth-feature-tile">
-                            <div class="auth-feature-icon">01</div>
-                            <div><strong>Instant Demo Presets</strong><span>Test Rice, Wheat, and Sugarcane forecasts in one click.</span></div>
+                            <span class="auth-feature-icon" aria-hidden="true">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 2 7l10 5 10-5-10-5Z"/><path d="m2 17 10 5 10-5M2 12l10 5 10-5"/></svg>
+                            </span>
+                            <div>
+                                <strong>Private Prediction History</strong>
+                                <span>Star favorites, clone past runs, and compare two crops side-by-side.</span>
+                            </div>
                         </div>
                         <div class="auth-feature-tile">
-                            <div class="auth-feature-icon">02</div>
-                            <div><strong>Scenario Duplication</strong><span>Clone any past run and tweak rainfall or fertilizer values.</span></div>
+                            <span class="auth-feature-icon" aria-hidden="true">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                            </span>
+                            <div>
+                                <strong>One-Click Exports</strong>
+                                <span>Download filtered forecasts anytime in CSV or JSON format.</span>
+                            </div>
                         </div>
                         <div class="auth-feature-tile">
-                            <div class="auth-feature-icon">03</div>
-                            <div><strong>Export-Ready Reports</strong><span>Download filtered CSV &amp; JSON files or print summary sheets.</span></div>
+                            <span class="auth-feature-icon" aria-hidden="true">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3M12 17h.01"/></svg>
+                            </span>
+                            <div>
+                                <strong>Built-In Support Desk</strong>
+                                <span>Raise tickets with tracking codes like <code>AG-0001</code> right from the app.</span>
+                            </div>
                         </div>
                     </div>
                 </div>
-                <div class="form-help" style="color: #b7c8be;">Secure Django Authentication &middot; MySQL</div>
-            </div>
 
+                <div class="auth-aside-note">
+                    <strong>Password tip:</strong> Pick at least 8 characters with a mix of letters and numbers (avoid using your username or name).
+                </div>
+            </aside>
+
+            <!-- Right Sign-Up Form -->
             <div class="auth-body">
+                <span class="eyebrow" style="color:var(--brass-deep);">Get Started</span>
                 <h1>Create Account</h1>
-                <p class="auth-subtitle">Fill in your details to launch your dashboard.</p>
+                <p class="auth-subtitle">Fill in your details below — you'll be signed in automatically.</p>
 
                 {% if form.non_field_errors %}
-                <div class="alert alert-error" style="margin-bottom: 18px;">
-                    <span>{{ form.non_field_errors|join:" " }}</span>
+                <div class="form-error-banner" role="alert">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="flex-shrink:0; margin-top:2px;"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg>
+                    <div>{{ form.non_field_errors }}</div>
                 </div>
                 {% endif %}
 
-                <form method="post">
+                <form method="post" action="{% url 'register' %}" data-loading-label="Creating Account...">
                     {% csrf_token %}
-                    <div class="form-grid" style="margin-bottom: 15px;">
+
+                    <div class="form-grid" style="margin-bottom:15px;">
                         <div class="form-group">
                             <label for="{{ form.first_name.id_for_label }}">First Name</label>
                             {{ form.first_name }}
-                            {% for err in form.first_name.errors %}<span class="field-error">{{ err }}</span>{% endfor %}
+                            {% for err in form.first_name.errors %}
+                                <span class="field-error">{{ err }}</span>
+                            {% endfor %}
                         </div>
                         <div class="form-group">
                             <label for="{{ form.last_name.id_for_label }}">Last Name</label>
                             {{ form.last_name }}
-                            {% for err in form.last_name.errors %}<span class="field-error">{{ err }}</span>{% endfor %}
+                            {% for err in form.last_name.errors %}
+                                <span class="field-error">{{ err }}</span>
+                            {% endfor %}
                         </div>
                     </div>
 
                     <div class="form-group">
                         <label for="{{ form.username.id_for_label }}">Username</label>
                         {{ form.username }}
-                        {% for err in form.username.errors %}<span class="field-error">{{ err }}</span>{% endfor %}
+                        <span class="form-help">Letters, digits, and @/./+/-/_ only. No spaces.</span>
+                        {% for err in form.username.errors %}
+                            <span class="field-error">{{ err }}</span>
+                        {% endfor %}
                     </div>
 
                     <div class="form-group">
                         <label for="{{ form.email.id_for_label }}">Email Address</label>
                         {{ form.email }}
-                        {% for err in form.email.errors %}<span class="field-error">{{ err }}</span>{% endfor %}
+                        {% for err in form.email.errors %}
+                            <span class="field-error">{{ err }}</span>
+                        {% endfor %}
                     </div>
 
-                    <div class="form-grid" style="margin-bottom: 18px;">
-                        <div class="form-group">
-                            <label for="{{ form.password1.id_for_label }}">Password</label>
-                            {{ form.password1 }}
-                            {% for err in form.password1.errors %}<span class="field-error">{{ err }}</span>{% endfor %}
+                    <div class="form-group">
+                        <label for="{{ form.password1.id_for_label }}">Password</label>
+                        {{ form.password1 }}
+                        <div class="pwd-strength" id="pwdStrength" data-score="0">
+                            <div class="pwd-strength-bars" aria-hidden="true">
+                                <span></span><span></span><span></span><span></span>
+                            </div>
+                            <span class="pwd-strength-text" id="pwdStrengthText">Use 8+ characters with letters, numbers &amp; symbols</span>
                         </div>
-                        <div class="form-group">
-                            <label for="{{ form.password2.id_for_label }}">Confirm Password</label>
-                            {{ form.password2 }}
-                            {% for err in form.password2.errors %}<span class="field-error">{{ err }}</span>{% endfor %}
-                        </div>
+                        {% for err in form.password1.errors %}
+                            <span class="field-error">{{ err }}</span>
+                        {% endfor %}
                     </div>
 
-                    <button type="submit" class="btn btn-gold btn-block">Create My Account</button>
+                    <div class="form-group">
+                        <label for="{{ form.password2.id_for_label }}">Confirm Password</label>
+                        {{ form.password2 }}
+                        <span class="form-help" id="pwdMatchText"></span>
+                        {% for err in form.password2.errors %}
+                            <span class="field-error">{{ err }}</span>
+                        {% endfor %}
+                    </div>
+
+                    <button type="submit" class="btn btn-primary btn-block" style="margin-top:6px;" data-loading-label="Creating Account...">
+                        Create Free Account
+                    </button>
                 </form>
 
+                <div class="auth-trust-row">
+                    <div class="auth-trust-pill">100% Free</div>
+                    <div class="auth-trust-pill">Auto Sign-In</div>
+                    <div class="auth-trust-pill">Encrypted Data</div>
+                </div>
+
                 <p class="form-footer-note">
-                    Already registered? <a href="{% url 'login' %}"><strong>Sign in here</strong></a>
+                    Already have an account? <a href="{% url 'login' %}"><strong>Sign in here</strong></a>
+                    &middot; <a href="{% url 'support' %}">Need help?</a>
                 </p>
             </div>
         </div>
     </div>
 </section>
+
+<script>
+    (function () {
+        // Highlight fields with server-side validation errors
+        document.querySelectorAll(".form-group").forEach(function (group) {
+            if (group.querySelector(".field-error")) {
+                const input = group.querySelector(".form-input");
+                if (input) input.classList.add("is-invalid");
+            }
+        });
+
+        // Live password strength & match feedback
+        const p1 = document.getElementById("id_password1");
+        const p2 = document.getElementById("id_password2");
+        const meter = document.getElementById("pwdStrength");
+        const text = document.getElementById("pwdStrengthText");
+        const matchText = document.getElementById("pwdMatchText");
+
+        const labels = [
+            "Use 8+ characters with letters, numbers & symbols",
+            "Weak — add length, numbers, or uppercase letters",
+            "Fair — add a symbol or extra length",
+            "Good password",
+            "Strong password"
+        ];
+
+        function checkStrength() {
+            if (!p1 || !meter || !text) return;
+            const v = p1.value;
+            if (!v) {
+                meter.setAttribute("data-score", "0");
+                text.textContent = labels[0];
+                return;
+            }
+            let score = 0;
+            if (v.length >= 8) score += 1;
+            if ((/[a-z]/.test(v) && /[A-Z]/.test(v)) || v.length >= 12) score += 1;
+            if (/\d/.test(v)) score += 1;
+            if (/[^A-Za-z0-9]/.test(v)) score += 1;
+            if (v.length < 6) score = 1;
+            score = Math.min(4, Math.max(1, score));
+            meter.setAttribute("data-score", String(score));
+            text.textContent = labels[score];
+        }
+
+        function checkMatch() {
+            if (!p1 || !p2 || !matchText) return;
+            if (!p2.value) {
+                matchText.textContent = "";
+                matchText.style.color = "";
+                return;
+            }
+            if (p1.value === p2.value) {
+                matchText.textContent = "Passwords match.";
+                matchText.style.color = "var(--success-text)";
+            } else {
+                matchText.textContent = "Passwords do not match yet.";
+                matchText.style.color = "var(--danger)";
+            }
+        }
+
+        if (p1) p1.addEventListener("input", function () { checkStrength(); checkMatch(); });
+        if (p2) p2.addEventListener("input", checkMatch);
+    })();
+</script>
 {% endblock %}
